@@ -1,4 +1,4 @@
-export type CatalogSource = "cj" | "banggood" | "1688" | "demo";
+export type CatalogSource = "cj" | "shopee" | "aliexpress" | "banggood" | "1688" | "demo";
 export type PaymentMethod = "pix" | "credit_card";
 
 export interface PricingBreakdown {
@@ -50,7 +50,10 @@ export interface Product {
   fonte: CatalogSource;
   fornecedorNome?: string;
   fornecedorUrl?: string;
-  custoMoeda?: "USD" | "CNY";
+  linkAfiliado?: string;
+  modoAfiliado?: boolean;
+  comissaoEstimadaPercent?: number;
+  custoMoeda?: "BRL" | "USD" | "CNY";
   custoOriginal?: number;
   pricing: PricingBreakdown;
   variantes: ProductVariant[];

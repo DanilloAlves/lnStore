@@ -8,8 +8,8 @@ import {
 } from "./content-filter";
 import { getLiveUsdRate, type LiveExchangeRate } from "./exchange-rate";
 import { isMercadoPagoConfigured } from "./mercadopago";
-import { calcularPrecoBrasil } from "./pricing";
-import type { Product, PublicPaymentOptions } from "./types";
+import { arredondarPsicologico, calcularPrecoBrasil } from "./pricing";
+import type { PricingBreakdown, Product, PublicPaymentOptions } from "./types";
 
 export interface CuratedProductOverride {
   tituloPt?: string;
@@ -19,16 +19,17 @@ export interface CuratedProductOverride {
 
 export interface CustomSupplierProduct {
   id: string;
-  fonte: "banggood" | "1688";
+  fonte: "shopee" | "aliexpress" | "banggood" | "1688";
   sku: string;
   titulo: string;
   categoria: string;
   descricao: string;
   imagem: string;
   fornecedorUrl: string;
-  custoMoeda: "USD" | "CNY";
+  custoMoeda: "BRL" | "USD" | "CNY";
   custoOriginal: number;
   prazoEntrega: string;
+  modoAfiliado?: boolean;
   ativo: boolean;
 }
 
@@ -41,8 +42,14 @@ export interface ManagerSettings {
   prioritizeChinaLowCost: boolean;
   maxSourceCostUsd: number;
   blockedKeywords: string[];
+  enableShopeeApi: boolean;
+  enableAliExpressApi: boolean;
   enableBanggoodApi: boolean;
   enable1688Api: boolean;
+  shopeeSalesMode: "affiliate" | "resale";
+  aliexpressSalesMode: "affiliate" | "resale";
+  curatedShopeeIds: string[];
+  curatedAliExpressIds: string[];
   curatedBanggoodIds: string[];
   curated1688Ids: string[];
   customSupplierProducts: CustomSupplierProduct[];
@@ -99,8 +106,14 @@ export function getDefaultSettings(): ManagerSettings {
     prioritizeChinaLowCost: true,
     maxSourceCostUsd: 35,
     blockedKeywords: [],
+    enableShopeeApi: true,
+    enableAliExpressApi: true,
     enableBanggoodApi: true,
     enable1688Api: true,
+    shopeeSalesMode: "affiliate",
+    aliexpressSalesMode: "affiliate",
+    curatedShopeeIds: [],
+    curatedAliExpressIds: [],
     curatedBanggoodIds: [],
     curated1688Ids: [],
     customSupplierProducts: [],
@@ -188,10 +201,22 @@ function sanitizeSettings(
   const customSupplierProducts: CustomSupplierProduct[] = rawCustom
     .filter((item): item is CustomSupplierProduct => Boolean(item && typeof item === "object"))
     .map((item, idx) => {
-      const fonte: "banggood" | "1688" = item.fonte === "1688" ? "1688" : "banggood";
+      const fonte: CustomSupplierProduct["fonte"] =
+        item.fonte === "shopee"
+          ? "shopee"
+          : item.fonte === "aliexpress"
+            ? "aliexpress"
+            : item.fonte === "1688"
+              ? "1688"
+              : "banggood";
       const cleanId =
         String(item.id || "").trim() || `${fonte}-${Date.now()}-${idx}`;
-      const custoMoeda: "USD" | "CNY" = item.custoMoeda === "CNY" ? "CNY" : "USD";
+      const custoMoeda: CustomSupplierProduct["custoMoeda"] =
+        item.custoMoeda === "BRL"
+          ? "BRL"
+          : item.custoMoeda === "CNY"
+            ? "CNY"
+            : "USD";
       return {
         id: cleanId.slice(0, 60),
         fonte,
@@ -200,7 +225,7 @@ function sanitizeSettings(
         categoria: String(item.categoria || "Automotivo").trim().slice(0, 60),
         descricao: String(
           item.descricao ||
-            "Produto selecionado diretamente do fornecedor internacional com rastreio completo."
+            "Produto selecionado diretamente do fornecedor parceiro com rastreio completo."
         )
           .trim()
           .slice(0, 600),
@@ -209,9 +234,13 @@ function sanitizeSettings(
         fornecedorUrl: String(item.fornecedorUrl || "").trim().slice(0, 500),
         custoMoeda,
         custoOriginal: clamp(item.custoOriginal, 10, 0.5, 50000),
-        prazoEntrega: String(item.prazoEntrega || "15 a 28 dias corridos")
+        prazoEntrega: String(
+          item.prazoEntrega ||
+            (fonte === "shopee" ? "5 a 14 dias úteis" : "12 a 25 dias corridos")
+        )
           .trim()
           .slice(0, 40),
+        modoAfiliado: Boolean(item.modoAfiliado),
         ativo: item.ativo !== false,
       };
     })
@@ -245,6 +274,14 @@ function sanitizeSettings(
         : base.prioritizeChinaLowCost,
     maxSourceCostUsd: clamp(input.maxSourceCostUsd, base.maxSourceCostUsd, 0, 500),
     blockedKeywords,
+    enableShopeeApi:
+      input.enableShopeeApi !== undefined
+        ? Boolean(input.enableShopeeApi)
+        : base.enableShopeeApi,
+    enableAliExpressApi:
+      input.enableAliExpressApi !== undefined
+        ? Boolean(input.enableAliExpressApi)
+        : base.enableAliExpressApi,
     enableBanggoodApi:
       input.enableBanggoodApi !== undefined
         ? Boolean(input.enableBanggoodApi)
@@ -253,6 +290,23 @@ function sanitizeSettings(
       input.enable1688Api !== undefined
         ? Boolean(input.enable1688Api)
         : base.enable1688Api,
+    shopeeSalesMode:
+      input.shopeeSalesMode === "resale"
+        ? "resale"
+        : input.shopeeSalesMode === "affiliate"
+          ? "affiliate"
+          : base.shopeeSalesMode,
+    aliexpressSalesMode:
+      input.aliexpressSalesMode === "resale"
+        ? "resale"
+        : input.aliexpressSalesMode === "affiliate"
+          ? "affiliate"
+          : base.aliexpressSalesMode,
+    curatedShopeeIds: sanitizeIdList(input.curatedShopeeIds, base.curatedShopeeIds),
+    curatedAliExpressIds: sanitizeIdList(
+      input.curatedAliExpressIds,
+      base.curatedAliExpressIds
+    ),
     curatedBanggoodIds: sanitizeIdList(input.curatedBanggoodIds, base.curatedBanggoodIds),
     curated1688Ids: sanitizeIdList(input.curated1688Ids, base.curated1688Ids),
     customSupplierProducts,
@@ -443,20 +497,50 @@ export function buildCustomSupplierProducts(runtime: EffectiveStoreRuntime): Pro
         )
     )
     .map((item) => {
-      // Converte CNY (Yuan da 1688.com) para equivalente em USD usando o câmbio ao vivo
-      const custoEmUsd =
-        item.custoMoeda === "CNY"
-          ? Math.round(((item.custoOriginal * cnyToBrl) / Math.max(1, usdToBrl)) * 100) / 100
-          : item.custoOriginal;
+      const fornecedorNome =
+        item.fonte === "shopee"
+          ? "Shopee Brasil"
+          : item.fonte === "aliexpress"
+            ? "AliExpress"
+            : item.fonte === "1688"
+              ? "1688.com"
+              : "Banggood";
 
-      const pricing = calcularPrecoBrasil(custoEmUsd, {
-        cotacaoUsdBrl: usdToBrl,
-        freteEstimadoUsd: settings.estimatedShippingUsd,
-        margemLucro: settings.profitMarginPercent / 100,
-        icmsRate: settings.icmsRatePercent / 100,
-      });
+      let pricing: PricingBreakdown;
+      let custoEmUsd: number;
 
-      const fornecedorNome = item.fonte === "1688" ? "1688.com" : "Banggood";
+      if (item.custoMoeda === "BRL") {
+        const baseBrl = Math.max(1, item.custoOriginal);
+        custoEmUsd = Math.round((baseBrl / Math.max(1, usdToBrl)) * 100) / 100;
+        const precoFinal = item.modoAfiliado
+          ? Math.round(baseBrl * 100) / 100
+          : arredondarPsicologico(baseBrl * (1 + settings.profitMarginPercent / 100));
+        pricing = {
+          custoProdutoUsd: custoEmUsd,
+          freteEstimadoUsd: 0,
+          cotacaoUsdBrl: usdToBrl,
+          baseAduaneiraBrl: baseBrl,
+          impostoImportacaoBrl: 0,
+          icmsBrl: 0,
+          impostosTotaisBrl: 0,
+          custoTotalComImpostosBrl: baseBrl,
+          margemLucroPercent: item.modoAfiliado ? 0 : settings.profitMarginPercent,
+          precoSugeridoBrl: precoFinal,
+          precoOriginalBrl: arredondarPsicologico(precoFinal * 1.22),
+        };
+      } else {
+        custoEmUsd =
+          item.custoMoeda === "CNY"
+            ? Math.round(((item.custoOriginal * cnyToBrl) / Math.max(1, usdToBrl)) * 100) / 100
+            : item.custoOriginal;
+
+        pricing = calcularPrecoBrasil(custoEmUsd, {
+          cotacaoUsdBrl: usdToBrl,
+          freteEstimadoUsd: settings.estimatedShippingUsd,
+          margemLucro: settings.profitMarginPercent / 100,
+          icmsRate: settings.icmsRatePercent / 100,
+        });
+      }
 
       return {
         id: item.id,
@@ -469,10 +553,12 @@ export function buildCustomSupplierProducts(runtime: EffectiveStoreRuntime): Pro
         especificacoes: [
           `Fornecedor parceiro: ${fornecedorNome}`,
           `SKU: ${item.sku}`,
-          item.custoMoeda === "CNY"
-            ? "Câmbio Yuan (CNY) atualizado automaticamente"
-            : "Câmbio Dólar (USD) atualizado automaticamente",
-          "Impostos de importação inclusos • Rastreio completo",
+          item.custoMoeda === "BRL"
+            ? "Preço direto em Reais (BRL)"
+            : item.custoMoeda === "CNY"
+              ? "Câmbio Yuan (CNY) atualizado automaticamente"
+              : "Câmbio Dólar (USD) atualizado automaticamente",
+          "Impostos inclusos • Rastreio completo",
         ],
         imagemPrincipal: item.imagem,
         galeria: [item.imagem],
@@ -488,6 +574,8 @@ export function buildCustomSupplierProducts(runtime: EffectiveStoreRuntime): Pro
         fonte: item.fonte,
         fornecedorNome,
         fornecedorUrl: item.fornecedorUrl || undefined,
+        linkAfiliado: item.modoAfiliado ? item.fornecedorUrl || undefined : undefined,
+        modoAfiliado: Boolean(item.modoAfiliado && item.fornecedorUrl),
         custoMoeda: item.custoMoeda,
         custoOriginal: item.custoOriginal,
         pricing,

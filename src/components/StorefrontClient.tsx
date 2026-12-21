@@ -6,6 +6,7 @@ import {
   ArrowRight,
   CheckCircle2,
   CreditCard,
+  ExternalLink,
   PackageCheck,
   Search,
   ShieldCheck,
@@ -31,6 +32,8 @@ interface StorefrontClientProps {
 }
 
 const SOURCE_LABELS: Record<CatalogSource, string> = {
+  shopee: "Shopee Brasil",
+  aliexpress: "AliExpress",
   cj: "CJ Dropshipping",
   banggood: "Banggood",
   "1688": "1688.com",
@@ -400,14 +403,26 @@ export function StorefrontClient({
                     </div>
 
                     <div className="mt-4 grid grid-cols-2 gap-2">
-                      <button
-                        type="button"
-                        onClick={() => handleQuickAdd(product)}
-                        className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-600 cursor-pointer"
-                      >
-                        <ShoppingCart className="h-3.5 w-3.5" />
-                        Adicionar
-                      </button>
+                      {product.modoAfiliado && product.linkAfiliado ? (
+                        <a
+                          href={product.linkAfiliado}
+                          target="_blank"
+                          rel="noopener noreferrer sponsored"
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-orange-600 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-orange-700"
+                        >
+                          Ir à Oferta
+                          <ExternalLink className="h-3.5 w-3.5" />
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => handleQuickAdd(product)}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-600 cursor-pointer"
+                        >
+                          <ShoppingCart className="h-3.5 w-3.5" />
+                          Adicionar
+                        </button>
+                      )}
                       <Link
                         href={`/produto/${encodeURIComponent(product.id)}`}
                         className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-bold text-slate-800 transition hover:bg-slate-100"

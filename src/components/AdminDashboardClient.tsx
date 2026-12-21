@@ -49,6 +49,8 @@ interface AdminStatePayload {
   isVercelWithoutPersistentStorage: boolean;
   cjConfigured: boolean;
   mercadoPagoConfigured: boolean;
+  shopeeConfigured: boolean;
+  aliexpressConfigured: boolean;
   banggoodConfigured: boolean;
   api1688Configured: boolean;
   isDefaultPassword: boolean;
@@ -114,8 +116,10 @@ export function AdminDashboardClient({
   // Simulador de lucro
   const [simCustoUsd, setSimCustoUsd] = useState("10");
 
-  // Busca integrada multi-fornecedor (CJ / 1688 / Banggood)
-  const [searchProvider, setSearchProvider] = useState<"cj" | "1688" | "banggood">("cj");
+  // Busca integrada multi-fornecedor (Shopee / AliExpress / CJ / 1688 / Banggood)
+  const [searchProvider, setSearchProvider] = useState<
+    "shopee" | "aliexpress" | "cj" | "1688" | "banggood"
+  >("shopee");
   const [cjQuery, setCjQuery] = useState("");
   const [cjSearching, setCjSearching] = useState(false);
   const [cjSearchError, setCjSearchError] = useState("");
@@ -128,15 +132,18 @@ export function AdminDashboardClient({
   const [sourcingFeedback, setSourcingFeedback] = useState("");
   const [sourcingError, setSourcingError] = useState("");
 
-  // Cadastro rápido Banggood / 1688.com na vitrine
-  const [newSupplierSource, setNewSupplierSource] = useState<"banggood" | "1688">("banggood");
+  // Cadastro rápido Shopee / AliExpress / Banggood / 1688.com na vitrine
+  const [newSupplierSource, setNewSupplierSource] = useState<
+    "shopee" | "aliexpress" | "banggood" | "1688"
+  >("shopee");
   const [newSupplierTitle, setNewSupplierTitle] = useState("");
   const [newSupplierCategory, setNewSupplierCategory] = useState("Automotivo");
-  const [newSupplierCurrency, setNewSupplierCurrency] = useState<"USD" | "CNY">("USD");
-  const [newSupplierCost, setNewSupplierCost] = useState("12");
+  const [newSupplierCurrency, setNewSupplierCurrency] = useState<"BRL" | "USD" | "CNY">("BRL");
+  const [newSupplierCost, setNewSupplierCost] = useState("39.90");
   const [newSupplierImage, setNewSupplierImage] = useState("");
   const [newSupplierUrl, setNewSupplierUrl] = useState("");
   const [newSupplierDesc, setNewSupplierDesc] = useState("");
+  const [newSupplierAffiliate, setNewSupplierAffiliate] = useState(true);
 
   const loadSettings = async (refreshRate = false) => {
     if (refreshRate) setRefreshingRate(true);
@@ -352,7 +359,14 @@ export function AdminDashboardClient({
       return;
     }
 
-    const prefix = newSupplierSource === "1688" ? "1688" : "BG";
+    const prefix =
+      newSupplierSource === "shopee"
+        ? "SHP"
+        : newSupplierSource === "aliexpress"
+          ? "ALI"
+          : newSupplierSource === "1688"
+            ? "1688"
+            : "BG";
     const id = `${prefix.toLowerCase()}-${Date.now().toString(36)}`;
     const novo: CustomSupplierProduct = {
       id,
@@ -362,12 +376,13 @@ export function AdminDashboardClient({
       categoria: newSupplierCategory.trim() || "Automotivo",
       descricao:
         newSupplierDesc.trim() ||
-        `Produto selecionado via ${newSupplierSource === "1688" ? "1688.com" : "Banggood"} com rastreio completo e impostos inclusos.`,
+        `Oferta selecionada via ${newSupplierSource === "shopee" ? "Shopee Brasil" : newSupplierSource === "aliexpress" ? "AliExpress" : newSupplierSource === "1688" ? "1688.com" : "Banggood"} com ótimo custo-benefício.`,
       imagem: newSupplierImage.trim() || "/images/products/suporte-magnetico.jpg",
       fornecedorUrl: newSupplierUrl.trim(),
       custoMoeda: newSupplierCurrency,
       custoOriginal: custo,
-      prazoEntrega: "15 a 28 dias corridos",
+      prazoEntrega: newSupplierSource === "shopee" ? "5 a 14 dias úteis" : "12 a 25 dias corridos",
+      modoAfiliado: newSupplierAffiliate && Boolean(newSupplierUrl.trim()),
       ativo: true,
     };
 
@@ -429,11 +444,15 @@ export function AdminDashboardClient({
     if (!cjQuery.trim()) return;
     setCjSearching(true);
     const endpoint =
-      searchProvider === "1688"
-        ? "/api/admin/1688-search"
-        : searchProvider === "banggood"
-          ? "/api/admin/banggood-search"
-          : "/api/admin/cj-search";
+      searchProvider === "shopee"
+        ? "/api/admin/shopee-search"
+        : searchProvider === "aliexpress"
+          ? "/api/admin/aliexpress-search"
+          : searchProvider === "1688"
+            ? "/api/admin/1688-search"
+            : searchProvider === "banggood"
+              ? "/api/admin/banggood-search"
+              : "/api/admin/cj-search";
     try {
       const resp = await fetch(`${endpoint}?q=${encodeURIComponent(cjQuery.trim())}`);
       const json = await resp.json();
@@ -452,7 +471,19 @@ export function AdminDashboardClient({
 
   const addApiResultToCurated = (prod: Product) => {
     if (!form) return;
-    if (prod.fonte === "1688") {
+    if (prod.fonte === "shopee") {
+      const cleanId = prod.id.replace(/^SHP-/i, "");
+      setForm({
+        ...form,
+        curatedShopeeIds: Array.from(new Set([...form.curatedShopeeIds, cleanId])),
+      });
+    } else if (prod.fonte === "aliexpress") {
+      const cleanId = prod.id.replace(/^ALI-/i, "");
+      setForm({
+        ...form,
+        curatedAliExpressIds: Array.from(new Set([...form.curatedAliExpressIds, cleanId])),
+      });
+    } else if (prod.fonte === "1688") {
       const cleanId = prod.id.replace(/^1688-/i, "");
       setForm({
         ...form,
@@ -696,7 +727,31 @@ export function AdminDashboardClient({
           </span>
           <div className="mt-2.5 space-y-1.5 text-xs">
             <div className="flex items-center justify-between">
-              <span className="text-slate-600">CJ Dropshipping (API + Sourcing 1688)</span>
+              <span className="text-slate-600">Shopee Brasil API (Grátis)</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  data.shopeeConfigured
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {data.shopeeConfigured ? "Ativa" : "Sem Chave"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-600">AliExpress API (Grátis)</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  data.aliexpressConfigured
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {data.aliexpressConfigured ? "Ativa" : "Sem Chave"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-600">CJ Dropshipping (Grátis)</span>
               <span
                 className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                   data.cjConfigured
@@ -717,30 +772,6 @@ export function AdminDashboardClient({
                 }`}
               >
                 {data.mercadoPagoConfigured ? "Conectado" : "Sem Token"}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-600">1688.com API (TMAPI)</span>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                  data.api1688Configured
-                    ? "bg-emerald-100 text-emerald-800"
-                    : "bg-slate-100 text-slate-600"
-                }`}
-              >
-                {data.api1688Configured ? "Conectada" : "Sourcing / Manual"}
-              </span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-600">Banggood API</span>
-              <span
-                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                  data.banggoodConfigured
-                    ? "bg-emerald-100 text-emerald-800"
-                    : "bg-slate-100 text-slate-600"
-                }`}
-              >
-                {data.banggoodConfigured ? "Conectada" : "Cadastro Manual"}
               </span>
             </div>
           </div>
@@ -1441,18 +1472,20 @@ export function AdminDashboardClient({
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <h3 className="text-sm font-bold text-slate-900">
-                  Pesquisar produtos nas APIs (CJ Dropshipping • 1688.com • Banggood)
+                  Pesquisar produtos nas APIs (Shopee • AliExpress • CJ • 1688 • Banggood)
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Pesquise em inglês para ver custo de fábrica, preço final em reais e adicionar à
-                  vitrine com 1 clique.
+                  Shopee e AliExpress aceitam busca em português e já retornam preços competitivos
+                  em Reais!
                 </p>
               </div>
-              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-bold">
+              <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-bold">
                 {(
                   [
-                    { id: "cj", label: "CJ Dropshipping" },
-                    { id: "1688", label: "1688.com" },
+                    { id: "shopee", label: "Shopee BR" },
+                    { id: "aliexpress", label: "AliExpress" },
+                    { id: "cj", label: "CJ" },
+                    { id: "1688", label: "1688" },
                     { id: "banggood", label: "Banggood" },
                   ] as const
                 ).map((tab) => (
@@ -1464,7 +1497,7 @@ export function AdminDashboardClient({
                       setCjSearchError("");
                       setCjResults([]);
                     }}
-                    className={`rounded-lg px-3 py-1.5 transition cursor-pointer ${
+                    className={`rounded-lg px-2.5 py-1.5 transition cursor-pointer ${
                       searchProvider === tab.id
                         ? "bg-slate-900 text-white shadow-xs"
                         : "text-slate-600 hover:text-slate-950"
@@ -1489,7 +1522,7 @@ export function AdminDashboardClient({
                       handleCJSearch(e);
                     }
                   }}
-                  placeholder={`Buscar em ${searchProvider === "cj" ? "CJ Dropshipping" : searchProvider === "1688" ? "1688.com" : "Banggood"} (ex.: car phone holder, led sensor light)`}
+                  placeholder={`Buscar em ${searchProvider === "shopee" ? "Shopee Brasil (em português)" : searchProvider === "aliexpress" ? "AliExpress (em português)" : searchProvider === "cj" ? "CJ Dropshipping" : searchProvider === "1688" ? "1688.com" : "Banggood"}`}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
                 />
               </div>
@@ -1518,6 +1551,8 @@ export function AdminDashboardClient({
                 {cjResults.map((prod) => {
                   const alreadyAdded =
                     form.cjCuratedPids.includes(prod.pid) ||
+                    form.curatedShopeeIds.includes(prod.id.replace(/^SHP-/i, "")) ||
+                    form.curatedAliExpressIds.includes(prod.id.replace(/^ALI-/i, "")) ||
                     form.curated1688Ids.includes(prod.id.replace(/^1688-/i, "")) ||
                     form.curatedBanggoodIds.includes(prod.id.replace(/^BG-/i, ""));
                   const estLucro = Math.max(
@@ -1664,28 +1699,95 @@ export function AdminDashboardClient({
             <div className="flex items-center gap-2.5">
               <Globe className="h-5 w-5 text-emerald-600" />
               <h2 className="text-lg font-extrabold text-slate-950">
-                6. Integração Banggood &amp; 1688.com
+                6. Multi-Fornecedor: Shopee Brasil, AliExpress, Banggood &amp; 1688.com
               </h2>
             </div>
             <div className="flex flex-wrap items-center gap-2">
-              <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.enableShopeeApi}
+                  onChange={(e) => setForm({ ...form, enableShopeeApi: e.target.checked })}
+                  className="h-4 w-4 accent-orange-600"
+                />
+                Shopee BR API
+              </label>
+              <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.enableAliExpressApi}
+                  onChange={(e) => setForm({ ...form, enableAliExpressApi: e.target.checked })}
+                  className="h-4 w-4 accent-orange-600"
+                />
+                AliExpress API
+              </label>
+              <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={form.enable1688Api}
                   onChange={(e) => setForm({ ...form, enable1688Api: e.target.checked })}
                   className="h-4 w-4 accent-emerald-600"
                 />
-                Catálogo automático 1688 API
+                1688 API
               </label>
-              <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+              <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={form.enableBanggoodApi}
                   onChange={(e) => setForm({ ...form, enableBanggoodApi: e.target.checked })}
                   className="h-4 w-4 accent-emerald-600"
                 />
-                Catálogo automático Banggood API
+                Banggood API
               </label>
+            </div>
+          </div>
+
+          {/* Modo de venda Shopee & AliExpress (Afiliado com preço baixo vs Revenda no carrinho) */}
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <div className="rounded-2xl border border-orange-200 bg-orange-50/40 p-4">
+              <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                Modo de venda — Shopee Brasil
+              </label>
+              <select
+                value={form.shopeeSalesMode}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    shopeeSalesMode: e.target.value === "resale" ? "resale" : "affiliate",
+                  })
+                }
+                className="w-full rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs font-semibold"
+              >
+                <option value="affiliate">
+                  Oferta Direta / Afiliado (preço baixo da Shopee + comissão automática)
+                </option>
+                <option value="resale">
+                  Revenda no Carrinho (Pix/Cartão LNStore + sua margem de lucro)
+                </option>
+              </select>
+            </div>
+
+            <div className="rounded-2xl border border-orange-200 bg-orange-50/40 p-4">
+              <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                Modo de venda — AliExpress
+              </label>
+              <select
+                value={form.aliexpressSalesMode}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    aliexpressSalesMode: e.target.value === "resale" ? "resale" : "affiliate",
+                  })
+                }
+                className="w-full rounded-xl border border-orange-200 bg-white px-3 py-2 text-xs font-semibold"
+              >
+                <option value="affiliate">
+                  Oferta Direta / Afiliado (preço baixo do AliExpress + comissão automática)
+                </option>
+                <option value="resale">
+                  Revenda no Carrinho (Pix/Cartão LNStore + sua margem de lucro)
+                </option>
+              </select>
             </div>
           </div>
           <p className="mt-1 text-xs text-slate-600">
@@ -1745,14 +1847,14 @@ export function AdminDashboardClient({
             )}
           </div>
 
-          {/* Sub-bloco B: Cadastro direto Banggood / 1688 na vitrine */}
+          {/* Sub-bloco B: Cadastro direto Shopee / AliExpress / Banggood / 1688 na vitrine */}
           <div className="mt-6 border-t border-slate-100 pt-5">
             <h3 className="text-sm font-bold text-slate-950">
-              Publicar Produto Banggood ou 1688.com direto na Vitrine
+              Publicar Produto Shopee, AliExpress, Banggood ou 1688.com direto na Vitrine (Grátis)
             </h3>
             <p className="mt-0.5 text-xs text-slate-500">
-              Informe o custo na moeda original (Dólar ou Yuan ¥ da 1688) que o site calcula
-              automaticamente câmbio, impostos e sua margem de lucro.
+              Cadastre ofertas em Reais (BRL), Dólar (USD) ou Yuan (CNY ¥). Para Shopee/AliExpress,
+              marque &ldquo;Link de Afiliado&rdquo; se quiser manter o preço promocional original e ganhar comissão.
             </p>
 
             <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
@@ -1763,14 +1865,31 @@ export function AdminDashboardClient({
                 <select
                   value={newSupplierSource}
                   onChange={(e) => {
-                    const src = e.target.value === "1688" ? "1688" : "banggood";
+                    const v = e.target.value;
+                    const src =
+                      v === "shopee"
+                        ? "shopee"
+                        : v === "aliexpress"
+                          ? "aliexpress"
+                          : v === "1688"
+                            ? "1688"
+                            : "banggood";
                     setNewSupplierSource(src);
-                    setNewSupplierCurrency(src === "1688" ? "CNY" : "USD");
+                    setNewSupplierCurrency(
+                      src === "shopee" || src === "aliexpress"
+                        ? "BRL"
+                        : src === "1688"
+                          ? "CNY"
+                          : "USD"
+                    );
+                    setNewSupplierAffiliate(src === "shopee" || src === "aliexpress");
                   }}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold"
                 >
-                  <option value="banggood">Banggood</option>
+                  <option value="shopee">Shopee Brasil</option>
+                  <option value="aliexpress">AliExpress</option>
                   <option value="1688">1688.com</option>
+                  <option value="banggood">Banggood</option>
                 </select>
               </div>
 
@@ -1808,11 +1927,13 @@ export function AdminDashboardClient({
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">Moeda</label>
                 <select
                   value={newSupplierCurrency}
-                  onChange={(e) =>
-                    setNewSupplierCurrency(e.target.value === "CNY" ? "CNY" : "USD")
-                  }
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    setNewSupplierCurrency(v === "BRL" ? "BRL" : v === "CNY" ? "CNY" : "USD");
+                  }}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold"
                 >
+                  <option value="BRL">BRL (R$)</option>
                   <option value="USD">USD (US$)</option>
                   <option value="CNY">CNY (¥ Yuan)</option>
                 </select>
@@ -1858,7 +1979,7 @@ export function AdminDashboardClient({
                 />
               </div>
 
-              <div className="sm:col-span-2 lg:col-span-5">
+              <div className="sm:col-span-2 lg:col-span-3">
                 <input
                   type="text"
                   value={newSupplierDesc}
@@ -1867,6 +1988,16 @@ export function AdminDashboardClient({
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
                 />
               </div>
+
+              <label className="lg:col-span-2 inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={newSupplierAffiliate}
+                  onChange={(e) => setNewSupplierAffiliate(e.target.checked)}
+                  className="h-3.5 w-3.5 accent-orange-600"
+                />
+                Usar Link de Afiliado (preço direto)
+              </label>
 
               <div>
                 <button
@@ -1899,15 +2030,26 @@ export function AdminDashboardClient({
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white">
-                            {item.fonte === "1688" ? "1688.com" : "Banggood"}
+                            {item.fonte === "shopee"
+                              ? "Shopee BR"
+                              : item.fonte === "aliexpress"
+                                ? "AliExpress"
+                                : item.fonte === "1688"
+                                  ? "1688.com"
+                                  : "Banggood"}
                           </span>
                           <span className="font-bold text-slate-900 truncate">{item.titulo}</span>
                         </div>
                         <p className="mt-0.5 text-slate-500">
-                          {item.categoria} • Custo:{" "}
+                          {item.categoria} •{" "}
                           <strong>
-                            {item.custoMoeda === "CNY" ? "¥" : "US$"} {item.custoOriginal.toFixed(2)}
+                            {item.custoMoeda === "BRL"
+                              ? `R$ ${item.custoOriginal.toFixed(2)}`
+                              : item.custoMoeda === "CNY"
+                                ? `¥ ${item.custoOriginal.toFixed(2)}`
+                                : `US$ ${item.custoOriginal.toFixed(2)}`}
                           </strong>
+                          {item.modoAfiliado ? " (Link Afiliado)" : " (Revenda)"}
                           {item.fornecedorUrl && (
                             <>
                               {" • "}

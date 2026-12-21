@@ -10,6 +10,7 @@ import {
   ChevronDown,
   ChevronUp,
   CreditCard,
+  ExternalLink,
   MessageCircle,
   ShieldCheck,
   ShoppingCart,
@@ -292,57 +293,82 @@ export function ProductDetailClient({
             )}
 
             {/* Quantidade + CTAs */}
-            <div className="mt-6 flex items-center gap-3">
-              <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50">
-                <button
-                  type="button"
-                  onClick={() => setQuantidade((q) => Math.max(1, q - 1))}
-                  className="px-3.5 py-3 text-sm font-bold text-slate-700 hover:text-slate-950 cursor-pointer"
+            {product.modoAfiliado && product.linkAfiliado ? (
+              <div className="mt-6 space-y-3">
+                <a
+                  href={product.linkAfiliado}
+                  target="_blank"
+                  rel="noopener noreferrer sponsored"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-orange-700"
                 >
-                  −
-                </button>
-                <span className="min-w-8 text-center text-sm font-bold text-slate-950">
-                  {quantidade}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => setQuantidade((q) => Math.min(10, q + 1))}
-                  className="px-3.5 py-3 text-sm font-bold text-slate-700 hover:text-slate-950 cursor-pointer"
+                  Comprar na {product.fornecedorNome || "Loja Parceira"} (Preço Promocional)
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+                <a
+                  href={criarLinkWhatsApp(msgWhats)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100"
                 >
-                  +
-                </button>
+                  <MessageCircle className="h-4 w-4" />
+                  Tirar Dúvida no WhatsApp
+                </a>
               </div>
+            ) : (
+              <>
+                <div className="mt-6 flex items-center gap-3">
+                  <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50">
+                    <button
+                      type="button"
+                      onClick={() => setQuantidade((q) => Math.max(1, q - 1))}
+                      className="px-3.5 py-3 text-sm font-bold text-slate-700 hover:text-slate-950 cursor-pointer"
+                    >
+                      −
+                    </button>
+                    <span className="min-w-8 text-center text-sm font-bold text-slate-950">
+                      {quantidade}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setQuantidade((q) => Math.min(10, q + 1))}
+                      className="px-3.5 py-3 text-sm font-bold text-slate-700 hover:text-slate-950 cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
 
-              <button
-                type="button"
-                onClick={handleBuyNow}
-                className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 cursor-pointer"
-              >
-                <Zap className="h-4 w-4" />
-                Comprar Agora (Pix ou Cartão)
-              </button>
-            </div>
+                  <button
+                    type="button"
+                    onClick={handleBuyNow}
+                    className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 cursor-pointer"
+                  >
+                    <Zap className="h-4 w-4" />
+                    Comprar Agora (Pix ou Cartão)
+                  </button>
+                </div>
 
-            <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={handleAddToCart}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-xs font-bold text-white transition hover:bg-slate-800 cursor-pointer"
-              >
-                <ShoppingCart className="h-4 w-4" />
-                Adicionar ao Carrinho
-              </button>
+                <div className="mt-3 grid gap-2.5 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={handleAddToCart}
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-xs font-bold text-white transition hover:bg-slate-800 cursor-pointer"
+                  >
+                    <ShoppingCart className="h-4 w-4" />
+                    Adicionar ao Carrinho
+                  </button>
 
-              <a
-                href={criarLinkWhatsApp(msgWhats)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100"
-              >
-                <MessageCircle className="h-4 w-4" />
-                Tirar Dúvida no WhatsApp
-              </a>
-            </div>
+                  <a
+                    href={criarLinkWhatsApp(msgWhats)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100"
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                    Tirar Dúvida no WhatsApp
+                  </a>
+                </div>
+              </>
+            )}
 
             {/* Calculadora de frete por CEP */}
             <div className="mt-7 border-t border-slate-100 pt-6">

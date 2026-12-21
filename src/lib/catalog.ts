@@ -4,6 +4,11 @@ import {
   search1688Products,
 } from "./1688-client";
 import {
+  getAliExpressProductById,
+  isAliExpressConfigured,
+  searchAliExpressProducts,
+} from "./aliexpress-client";
+import {
   getBanggoodProductById,
   isBanggoodConfigured,
   searchBanggoodProducts,
@@ -11,6 +16,11 @@ import {
 import { getCJProductById, searchCJProducts } from "./cj-client";
 import { getServerConfig } from "./config";
 import { getDemoProductById, getDemoProducts } from "./demo-catalog";
+import {
+  getShopeeProductById,
+  isShopeeConfigured,
+  searchShopeeProducts,
+} from "./shopee-client";
 import {
   buildCustomSupplierProducts,
   type EffectiveStoreRuntime,
@@ -39,7 +49,7 @@ export async function getUnifiedCatalog(params: {
   const fontesAtivas = new Set<CatalogSource>();
   const avisos: string[] = [];
 
-  // 1. Produtos Banggood / 1688 cadastrados pelo gestor no /admin
+  // 1. Produtos customizados no /admin (Shopee / AliExpress / Banggood / 1688)
   for (const prod of customProducts) {
     if (!seenIds.has(prod.id)) {
       seenIds.add(prod.id);
@@ -48,8 +58,48 @@ export async function getUnifiedCatalog(params: {
     }
   }
 
-  // 2. Busca paralela nas APIs ativas (1688.com, CJ Dropshipping, Banggood)
+  // 2. Busca paralela em todas as APIs configuradas e ativas
   const apiTasks: Array<Promise<{ source: CatalogSource; items: Product[]; error?: string }>> = [];
+
+  if (isShopeeConfigured() && runtime.settings.enableShopeeApi) {
+    apiTasks.push(
+      searchShopeeProducts({
+        keyword: keyword || undefined,
+        page,
+        size: 12,
+        runtime,
+      })
+        .then((items) => ({ source: "shopee" as const, items }))
+        .catch((err) => ({
+          source: "shopee" as const,
+          items: [],
+          error:
+            err instanceof Error
+              ? `Shopee API indisponível (${err.message})`
+              : "Shopee API temporariamente indisponível",
+        }))
+    );
+  }
+
+  if (isAliExpressConfigured() && runtime.settings.enableAliExpressApi) {
+    apiTasks.push(
+      searchAliExpressProducts({
+        keyword: keyword || undefined,
+        page,
+        size: 12,
+        runtime,
+      })
+        .then((items) => ({ source: "aliexpress" as const, items }))
+        .catch((err) => ({
+          source: "aliexpress" as const,
+          items: [],
+          error:
+            err instanceof Error
+              ? `AliExpress API indisponível (${err.message})`
+              : "AliExpress API temporariamente indisponível",
+        }))
+    );
+  }
 
   if (is1688Configured() && runtime.settings.enable1688Api) {
     apiTasks.push(
@@ -133,16 +183,12 @@ export async function getUnifiedCatalog(params: {
     fontesAtivas.add("demo");
   }
 
-  // 4. Prioriza produtos chineses de baixo custo (PIDs curados -> 1688.com -> CJ CN -> Banggood CN)
+  // 4. Prioriza produtos curados e de menor preço (Shopee / AliExpress / 1688 / CJ China)
   if (runtime.settings.prioritizeChinaLowCost && combined.length > 1) {
-    const sourceRank: Record<CatalogSource, number> = {
-      "1688": 0,
-      cj: 1,
-      banggood: 2,
-      demo: 3,
-    };
     const curatedSet = new Set([
       ...runtime.settings.cjCuratedPids,
+      ...runtime.settings.curatedShopeeIds,
+      ...runtime.settings.curatedAliExpressIds,
       ...runtime.settings.curated1688Ids,
       ...runtime.settings.curatedBanggoodIds,
     ]);
@@ -150,21 +196,21 @@ export async function getUnifiedCatalog(params: {
       const aCurated = curatedSet.has(a.pid) || curatedSet.has(a.id) ? 0 : 1;
       const bCurated = curatedSet.has(b.pid) || curatedSet.has(b.id) ? 0 : 1;
       if (aCurated !== bCurated) return aCurated - bCurated;
-
-      const rankDiff = sourceRank[a.fonte] - sourceRank[b.fonte];
-      if (rankDiff !== 0) return rankDiff;
-
-      return a.precoUsd - b.precoUsd;
+      return a.precoBrl - b.precoBrl;
     });
   }
 
-  const primarySource: CatalogSource = fontesAtivas.has("1688")
-    ? "1688"
-    : fontesAtivas.has("cj")
-      ? "cj"
-      : fontesAtivas.has("banggood")
-        ? "banggood"
-        : "demo";
+  const primarySource: CatalogSource = fontesAtivas.has("shopee")
+    ? "shopee"
+    : fontesAtivas.has("aliexpress")
+      ? "aliexpress"
+      : fontesAtivas.has("1688")
+        ? "1688"
+        : fontesAtivas.has("cj")
+          ? "cj"
+          : fontesAtivas.has("banggood")
+            ? "banggood"
+            : "demo";
 
   return {
     produtos: combined,
@@ -186,31 +232,51 @@ export async function getUnifiedProductById(
   );
   if (custom) return custom;
 
-  // 2. Produto direto da 1688 API (prefixo 1688-)
+  // 2. Produto direto da Shopee Brasil API (SHP-)
+  if (normalized.startsWith("shp-") && isShopeeConfigured()) {
+    try {
+      const prod = await getShopeeProductById(idOrSku, runtime);
+      if (prod) return prod;
+    } catch {
+      // continua
+    }
+  }
+
+  // 3. Produto direto da AliExpress API (ALI-)
+  if (normalized.startsWith("ali-") && isAliExpressConfigured()) {
+    try {
+      const prod = await getAliExpressProductById(idOrSku, runtime);
+      if (prod) return prod;
+    } catch {
+      // continua
+    }
+  }
+
+  // 4. Produto direto da 1688 API (1688-)
   if (normalized.startsWith("1688-") && is1688Configured()) {
     try {
       const prod1688 = await get1688ProductById(idOrSku, runtime);
       if (prod1688) return prod1688;
     } catch {
-      // continua para outros fornecedores
+      // continua
     }
   }
 
-  // 3. Produto direto da Banggood API (prefixo BG-)
+  // 5. Produto direto da Banggood API (BG-)
   if (normalized.startsWith("bg-") && isBanggoodConfigured()) {
     try {
       const prodBg = await getBanggoodProductById(idOrSku, runtime);
       if (prodBg) return prodBg;
     } catch {
-      // continua para outros fornecedores
+      // continua
     }
   }
 
-  // 4. Produtos demo locais
+  // 6. Produtos demo locais
   const demo = getDemoProductById(idOrSku, runtime);
   if (demo) return demo;
 
-  // 5. Produto real na CJ Dropshipping
+  // 7. Produto real na CJ Dropshipping
   const cfg = getServerConfig();
   if (cfg.cjConfigured) {
     try {

@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { is1688Configured } from "@/lib/1688-client";
-import { getAdminPasswordConfig, isAdminAuthenticated } from "@/lib/admin-auth";
+import { isAdminAuthenticated, getAdminPasswordConfig } from "@/lib/admin-auth";
+import { isAliExpressConfigured } from "@/lib/aliexpress-client";
 import { isBanggoodConfigured } from "@/lib/banggood-client";
 import { getServerConfig } from "@/lib/config";
 import { isMercadoPagoConfigured } from "@/lib/mercadopago";
+import { isShopeeConfigured } from "@/lib/shopee-client";
 import {
   getEffectiveStoreRuntime,
   saveManagerSettings,
@@ -33,6 +35,8 @@ export async function GET(req: NextRequest) {
     isVercelWithoutPersistentStorage: runtime.isVercelWithoutPersistentStorage,
     cjConfigured: serverCfg.cjConfigured,
     mercadoPagoConfigured: isMercadoPagoConfigured(),
+    shopeeConfigured: isShopeeConfigured(),
+    aliexpressConfigured: isAliExpressConfigured(),
     banggoodConfigured: isBanggoodConfigured(),
     api1688Configured: is1688Configured(),
     isDefaultPassword,

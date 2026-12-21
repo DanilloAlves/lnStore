@@ -8,6 +8,7 @@ export interface PriorityCategoryPreset {
   nomePt: string;
   descricao: string;
   cjKeywords: string[];
+  ptKeywords: string[];
 }
 
 export const PRIORITY_CATEGORY_PRESETS: PriorityCategoryPreset[] = [
@@ -16,48 +17,56 @@ export const PRIORITY_CATEGORY_PRESETS: PriorityCategoryPreset[] = [
     nomePt: "Automotivo",
     descricao: "Suportes magnéticos, aspiradores veiculares, organizadores e acessórios de carro",
     cjKeywords: ["car phone holder", "car vacuum cleaner", "car organizer"],
+    ptKeywords: ["suporte magnetico veicular", "aspirador portatil carro", "organizador carro"],
   },
   {
     id: "casa-organizacao",
     nomePt: "Casa & Organização",
     descricao: "Organizadores giratórios, caixas acrílicas, utilidades para cozinha e armários",
     cjKeywords: ["kitchen organizer", "fridge organizer", "storage organizer"],
+    ptKeywords: ["organizador giratorio cozinha", "organizador geladeira acrilico", "caixa organizadora"],
   },
   {
     id: "ferramentas-garagem",
     nomePt: "Ferramentas & Garagem",
     descricao: "Lavadoras portáteis, infladores digitais, chaves e ferramentas práticas",
     cjKeywords: ["portable pressure washer", "tire inflator", "cordless screwdriver"],
+    ptKeywords: ["lavadora alta pressao portatil bateria", "compressor ar portatil pneu", "parafusadeira sem fio"],
   },
   {
     id: "iluminacao-smart",
     nomePt: "Iluminação & Smart Home",
     descricao: "Barras LED com sensor de presença, luminárias magnéticas e automação",
     cjKeywords: ["motion sensor led light", "magnetic led light bar", "desk lamp"],
+    ptKeywords: ["luminaria led sensor presenca", "barra led magnetica recarregavel", "luminaria mesa led"],
   },
   {
     id: "tech-escritorio",
     nomePt: "Tech & Escritório",
     descricao: "Suportes de notebook, organizadores de cabos, hubs USB-C e gadgets",
     cjKeywords: ["laptop stand", "desk organizer", "usb c hub"],
+    ptKeywords: ["suporte notebook aluminio", "hub usb c", "organizador mesa escritorio"],
   },
   {
     id: "cozinha-pratica",
     nomePt: "Cozinha Prática",
     descricao: "Mini processadores, borrifadores de azeite, seladores e utensílios modernos",
     cjKeywords: ["olive oil sprayer", "mini electric garlic chopper", "bag sealer"],
+    ptKeywords: ["borrifador azeite spray", "mini processador eletrico usb", "seladora saco plastico"],
   },
   {
     id: "pet-shop",
     nomePt: "Pet Shop",
     descricao: "Escovas tira-pelos, comedouros, garrafas portáteis e brinquedos pet",
     cjKeywords: ["pet grooming brush", "portable dog water bottle", "pet hair remover"],
+    ptKeywords: ["escova tira pelos pet vapor", "garrafa agua portatil cachorro", "comedouro pet"],
   },
   {
     id: "esporte-bem-estar",
     nomePt: "Esporte & Bem-Estar",
     descricao: "Garrafas térmicas, faixas elásticas e acessórios fitness",
     cjKeywords: ["insulated water bottle", "resistance bands fitness", "jump rope digital"],
+    ptKeywords: ["garrafa termica inox academia", "kit elastico treino", "pistola massageadora"],
   },
 ];
 
