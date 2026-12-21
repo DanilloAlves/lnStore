@@ -1,0 +1,136 @@
+export type CatalogSource = "cj" | "demo";
+
+export interface PricingBreakdown {
+  custoProdutoUsd: number;
+  freteEstimadoUsd: number;
+  cotacaoUsdBrl: number;
+  baseAduaneiraBrl: number;
+  impostoImportacaoBrl: number;
+  icmsBrl: number;
+  impostosTotaisBrl: number;
+  custoTotalComImpostosBrl: number;
+  margemLucroPercent: number;
+  precoSugeridoBrl: number;
+  precoOriginalBrl: number;
+}
+
+export interface ProductVariant {
+  id: string;
+  vid: string;
+  sku: string;
+  nome: string;
+  imagem: string;
+  precoUsd: number;
+  precoBrl: number;
+  estoque: number;
+  pricing: PricingBreakdown;
+}
+
+export interface Product {
+  id: string;
+  pid: string;
+  sku: string;
+  titulo: string;
+  categoria: string;
+  descricaoCurta: string;
+  descricaoCompleta: string;
+  especificacoes: string[];
+  imagemPrincipal: string;
+  galeria: string[];
+  precoUsd: number;
+  precoBrl: number;
+  precoOriginalBrl: number;
+  estoqueTotal: number;
+  prazoEntrega: string;
+  avaliacao: number;
+  totalAvaliacoes: number;
+  destaque?: boolean;
+  badge?: string;
+  fonte: CatalogSource;
+  pricing: PricingBreakdown;
+  variantes: ProductVariant[];
+}
+
+export interface FreightOption {
+  id: string;
+  nome: string;
+  transportadoraCJ: string;
+  prazoDias: string;
+  valorUsd: number;
+  valorBrl: number;
+  gratis?: boolean;
+  fonte: CatalogSource;
+}
+
+export interface CartItem {
+  productId: string;
+  pid: string;
+  vid: string;
+  sku: string;
+  titulo: string;
+  varianteNome: string;
+  imagem: string;
+  precoBrl: number;
+  precoUsd: number;
+  quantidade: number;
+  fonte: CatalogSource;
+}
+
+export interface CheckoutCustomer {
+  nomeCompleto: string;
+  email: string;
+  whatsapp: string;
+  cpf: string;
+  cep: string;
+  rua: string;
+  numero: string;
+  complemento?: string;
+  bairro: string;
+  cidade: string;
+  estado: string;
+}
+
+export interface CreateOrderPayload {
+  cliente: CheckoutCustomer;
+  itens: CartItem[];
+  frete: FreightOption;
+  observacoes?: string;
+}
+
+export interface OrderRecord {
+  orderNumber: string;
+  createdAt: string;
+  status: "aguardando_pix" | "sincronizado_cj" | "em_transito" | "entregue";
+  subtotalBrl: number;
+  freteBrl: number;
+  totalBrl: number;
+  freteSelecionado: FreightOption;
+  cliente: CheckoutCustomer;
+  itens: CartItem[];
+  pixPayload: string;
+  pixQrCodeDataUrl: string;
+  cjOrderId?: string | null;
+  cjOrderStatus?: string | null;
+  cjTrackingNumber?: string | null;
+  cjSyncMessage: string;
+  fonte: CatalogSource;
+}
+
+export interface TrackingEvent {
+  data: string;
+  local: string;
+  descricao: string;
+  concluido?: boolean;
+}
+
+export interface TrackingResult {
+  codigo: string;
+  orderNumber?: string;
+  transportadora: string;
+  statusAtual: string;
+  previsaoEntrega?: string;
+  origem: string;
+  destino: string;
+  fonte: CatalogSource;
+  eventos: TrackingEvent[];
+}
