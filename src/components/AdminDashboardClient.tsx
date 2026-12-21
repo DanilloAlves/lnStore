@@ -1830,7 +1830,7 @@ export function AdminDashboardClient({
                   type="url"
                   value={sourcingImage}
                   onChange={(e) => setSourcingImage(e.target.value)}
-                  placeholder="URL da foto (botão direito na foto → Copiar endereço)"
+                  placeholder="URL da foto (opcional: tentamos puxar automático; no Alibaba copie da miniatura)"
                   className="md:col-span-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs focus:border-emerald-500 focus:outline-none"
                 />
                 <button

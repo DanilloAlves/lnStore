@@ -4,24 +4,58 @@ import { createCJSourcingRequest } from "@/lib/cj-client";
 import { getServerConfig } from "@/lib/config";
 import { isBlockedProductContent } from "@/lib/content-filter";
 
-async function tryExtractOgImage(pageUrl: string): Promise<string | null> {
+function normalizeImageUrl(raw: string): string | null {
+  const cleaned = raw
+    .replace(/\\u002F/gi, "/")
+    .replace(/\\\//g, "/")
+    .trim();
+  if (!cleaned) return null;
+  if (cleaned.startsWith("//")) return `https:${cleaned}`;
+  if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) {
+    return cleaned;
+  }
+  return null;
+}
+
+async function tryExtractProductImage(pageUrl: string): Promise<string | null> {
   try {
     const resp = await fetch(pageUrl, {
       headers: {
         "User-Agent":
-          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/125.0.0.0 Safari/537.36",
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+        Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
       },
-      signal: AbortSignal.timeout(3500),
+      redirect: "follow",
+      signal: AbortSignal.timeout(4500),
     });
     if (!resp.ok) return null;
     const html = await resp.text();
-    const match =
-      html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
-      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
-    if (!match?.[1]) return null;
-    const raw = match[1].trim();
-    if (raw.startsWith("//")) return `https:${raw}`;
-    if (raw.startsWith("http")) return raw;
+
+    const patterns = [
+      /<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i,
+      /<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i,
+      /<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i,
+      /<meta[^>]+content=["']([^"']+)["'][^>]+name=["']twitter:image["']/i,
+      /"image"\s*:\s*"((?:https?:)?\\?\/\\?\/[^"]+\.(?:jpg|jpeg|png|webp)[^"]*)"/i,
+      /((?:https?:)?\/\/(?:s|sc\d+|cbu\d+)\.alicdn\.com\/kf\/[A-Za-z0-9_-]+\.(?:jpg|jpeg|png|webp))/i,
+      /((?:https?:)?\/\/imgaz\d*\.staticbg\.com\/[^\s"'<>]+\.(?:jpg|jpeg|png|webp))/i,
+    ];
+
+    for (const rx of patterns) {
+      const match = html.match(rx);
+      if (match?.[1]) {
+        const normalized = normalizeImageUrl(match[1]);
+        if (normalized && normalized.length <= 200) {
+          return normalized;
+        }
+        if (normalized) {
+          // Remove query string para caber no limite de 200 caracteres da CJ
+          const withoutQuery = normalized.split("?")[0];
+          if (withoutQuery.length <= 200) return withoutQuery;
+        }
+      }
+    }
     return null;
   } catch {
     return null;
@@ -77,9 +111,9 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // A API da CJ exige productImage obrigatório: tenta extrair automaticamente se não foi informado
+    // A API da CJ exige productImage obrigatório: tenta extrair automaticamente do link
     if (!productImage.startsWith("http")) {
-      const extracted = await tryExtractOgImage(sourceUrl);
+      const extracted = await tryExtractProductImage(sourceUrl);
       if (extracted) {
         productImage = extracted;
       }
@@ -89,7 +123,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         {
           error:
-            "A CJ Dropshipping exige o link da imagem do produto (productImage). Clique com o botão direito na foto do produto → 'Copiar endereço da imagem' e cole no campo de imagem.",
+            "Não foi possível puxar a foto automaticamente deste link (o Alibaba bloqueia leitura direta em alguns anúncios). Dica: no Alibaba, clique com o botão direito em uma das MINIATURAS PEQUENAS ao lado/abaixo da foto grande → 'Copiar endereço da imagem' e cole no campo de foto (ou abra o produto na CJ em My CJ → Sourcing).",
         },
         { status: 400 }
       );
@@ -106,6 +140,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       sourcing: result,
+      extractedImage: productImage,
       mensagem: `Solicitação de Sourcing enviada para a CJ Dropshipping (ID: ${result.sourcingId}). Em 24–48h a CJ libera o PID no seu painel My CJ → Sourcing.`,
     });
   } catch (error) {
