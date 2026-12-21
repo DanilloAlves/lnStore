@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getCJProductById } from "@/lib/cj-client";
 import { getServerConfig } from "@/lib/config";
 import { getDemoProductById } from "@/lib/demo-catalog";
+import { getEffectiveStoreRuntime } from "@/lib/store-settings";
 
 export async function GET(
   _req: NextRequest,
@@ -10,8 +11,10 @@ export async function GET(
   const { id } = await context.params;
   const decodedId = decodeURIComponent(id);
 
+  const runtime = await getEffectiveStoreRuntime();
+
   // Primeiro tenta catálogo demo caso seja um ID/SKU demo
-  const demoMatch = getDemoProductById(decodedId);
+  const demoMatch = getDemoProductById(decodedId, runtime);
   if (demoMatch) {
     return NextResponse.json({
       fonte: "demo",
@@ -22,7 +25,7 @@ export async function GET(
   const cfg = getServerConfig();
   if (cfg.cjConfigured) {
     try {
-      const cjProduct = await getCJProductById(decodedId);
+      const cjProduct = await getCJProductById(decodedId, runtime);
       if (cjProduct) {
         return NextResponse.json({
           fonte: "cj",

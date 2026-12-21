@@ -1,4 +1,5 @@
 import { calcularPrecoBrasil } from "./pricing";
+import type { EffectiveStoreRuntime } from "./store-settings";
 import type { FreightOption, Product } from "./types";
 
 interface DemoProductSeed {
@@ -288,15 +289,25 @@ const DEMO_SEEDS: DemoProductSeed[] = [
   },
 ];
 
-export function getDemoProducts(): Product[] {
+export function getDemoProducts(runtime?: EffectiveStoreRuntime): Product[] {
+  const pricingOverrides = runtime
+    ? {
+        cotacaoUsdBrl: runtime.exchangeRate.cotacaoEfetiva,
+        margemLucro: runtime.settings.profitMarginPercent / 100,
+        icmsRate: runtime.settings.icmsRatePercent / 100,
+      }
+    : {};
+
   return DEMO_SEEDS.map((seed) => {
     const basePricing = calcularPrecoBrasil(seed.precoUsd, {
-      freteEstimadoUsd: seed.freteEstimadoUsd,
+      ...pricingOverrides,
+      freteEstimadoUsd: seed.freteEstimadoUsd ?? runtime?.settings.estimatedShippingUsd,
     });
 
     const variantes = seed.variantes.map((v) => {
       const vPricing = calcularPrecoBrasil(v.precoUsd, {
-        freteEstimadoUsd: seed.freteEstimadoUsd,
+        ...pricingOverrides,
+        freteEstimadoUsd: seed.freteEstimadoUsd ?? runtime?.settings.estimatedShippingUsd,
       });
       return {
         id: v.id,
@@ -340,9 +351,12 @@ export function getDemoProducts(): Product[] {
   });
 }
 
-export function getDemoProductById(idOrSku: string): Product | undefined {
+export function getDemoProductById(
+  idOrSku: string,
+  runtime?: EffectiveStoreRuntime
+): Product | undefined {
   const normalized = idOrSku.toLowerCase();
-  return getDemoProducts().find(
+  return getDemoProducts(runtime).find(
     (p) =>
       p.id.toLowerCase() === normalized ||
       p.pid.toLowerCase() === normalized ||

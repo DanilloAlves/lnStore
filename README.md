@@ -18,6 +18,12 @@ Projeto de loja virtual moderna construída em **Next.js (App Router) + TypeScri
   - Formulário validado com **validação real de CPF** e preenchimento automático de endereço via **ViaCEP**.
   - Gerador oficial de **Pix Copia e Cola (BR Code EMVCo + CRC16-CCITT)** e **QR Code** dinâmico com valor exato e identificador do pedido.
   - Botão de confirmação no WhatsApp com mensagem completa do pedido, endereço e CPF.
+- **Painel do Gestor (`/admin`) com Dólar Automático**:
+  - Protegido por senha (`ADMIN_PASSWORD`, padrão inicial `lnstore123`).
+  - Busca automática da cotação USD → BRL da internet (AwesomeAPI + fallback Open ER-API) com spread cambial configurável.
+  - Edição em tempo real de margem de lucro, frete médio USD, ICMS, frete grátis, modo de envio de pedidos para a CJ (`3` pré-pedido seguro ou `2` débito automático), PIDs curados e títulos/categorias em português.
+  - Buscador integrado na CJ Dropshipping com simulador de lucro em Reais e adição à vitrine com 1 clique.
+  - Persistência automática em nuvem via **Upstash Redis / Vercel Storage** (`KV_REST_API_URL` + `KV_REST_API_TOKEN`) ou arquivo local em desenvolvimento.
 - **Página de Rastreamento (`/rastreio`)**:
   - Consulta pedidos criados na loja, rastreios reais da CJ e possui código de demonstração (`LN-DEMO-2026`).
 

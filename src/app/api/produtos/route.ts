@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { searchCJProducts } from "@/lib/cj-client";
 import { getServerConfig } from "@/lib/config";
 import { getDemoProducts } from "@/lib/demo-catalog";
+import { getEffectiveStoreRuntime } from "@/lib/store-settings";
 import type { CatalogSource, Product } from "@/lib/types";
 
 function filterAndSortProducts(
@@ -55,6 +56,7 @@ export async function GET(req: NextRequest) {
   const size = Math.min(40, Math.max(1, Number(searchParams.get("size") || 16)));
 
   const cfg = getServerConfig();
+  const runtime = await getEffectiveStoreRuntime();
   let fonte: CatalogSource = "demo";
   let produtos: Product[] = [];
   let aviso: string | undefined;
@@ -65,6 +67,7 @@ export async function GET(req: NextRequest) {
         keyword: query || undefined,
         page,
         size,
+        runtime,
       });
       if (cjProducts.length > 0) {
         produtos = cjProducts;
@@ -81,7 +84,7 @@ export async function GET(req: NextRequest) {
   }
 
   if (produtos.length === 0) {
-    produtos = getDemoProducts();
+    produtos = getDemoProducts(runtime);
     fonte = "demo";
   }
 
@@ -94,7 +97,8 @@ export async function GET(req: NextRequest) {
     aviso,
     total: filtrados.length,
     categorias,
-    cotacaoUsdBrl: cfg.usdToBrl,
+    cotacaoUsdBrl: runtime.exchangeRate.cotacaoEfetiva,
+    exchangeRate: runtime.exchangeRate,
     produtos: filtrados,
   });
 }

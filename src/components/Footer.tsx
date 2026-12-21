@@ -56,6 +56,11 @@ export function Footer() {
                   Checkout Pix
                 </Link>
               </li>
+              <li>
+                <Link href="/admin" className="text-slate-400 hover:text-slate-700">
+                  Painel do Gestor
+                </Link>
+              </li>
             </ul>
           </div>
 

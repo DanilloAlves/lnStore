@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { calculateCJFreight } from "@/lib/cj-client";
-import { getServerConfig, PUBLIC_CONFIG } from "@/lib/config";
+import { getServerConfig } from "@/lib/config";
 import { getDemoFreightOptions } from "@/lib/demo-catalog";
+import { getEffectiveStoreRuntime } from "@/lib/store-settings";
 import { apenasDigitos, validarCEP } from "@/lib/validators";
 
 interface FreightRequestBody {
@@ -29,6 +30,8 @@ export async function POST(req: NextRequest) {
     const subtotalBrl = Number(body.subtotalBrl || 0);
     const itens = Array.isArray(body.itens) ? body.itens : [];
     const cfg = getServerConfig();
+    const runtime = await getEffectiveStoreRuntime();
+    const freeThreshold = runtime.settings.freeShippingThresholdBrl;
 
     const hasOnlyRealCJItems =
       cfg.cjConfigured &&
@@ -41,7 +44,8 @@ export async function POST(req: NextRequest) {
           zip: cep,
           products: itens.map((i) => ({ vid: i.vid, quantity: Math.max(1, i.quantity) })),
           subtotalBrl,
-          freeShippingThresholdBrl: PUBLIC_CONFIG.freeShippingThresholdBrl,
+          freeShippingThresholdBrl: freeThreshold,
+          usdToBrl: runtime.exchangeRate.cotacaoEfetiva,
         });
 
         if (cjOptions.length > 0) {
@@ -56,7 +60,7 @@ export async function POST(req: NextRequest) {
       }
     }
 
-    const opcoes = getDemoFreightOptions(subtotalBrl, PUBLIC_CONFIG.freeShippingThresholdBrl);
+    const opcoes = getDemoFreightOptions(subtotalBrl, freeThreshold);
     return NextResponse.json({
       fonte: "demo",
       cep,

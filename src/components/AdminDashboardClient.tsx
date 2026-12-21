@@ -1,0 +1,1111 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  Calculator,
+  CheckCircle2,
+  Cloud,
+  DollarSign,
+  ExternalLink,
+  HardDrive,
+  Loader2,
+  Lock,
+  LogOut,
+  PackagePlus,
+  Plus,
+  RefreshCw,
+  Save,
+  Search,
+  Settings2,
+  ShieldCheck,
+  Trash2,
+  TrendingUp,
+} from "lucide-react";
+import type { LiveExchangeRate } from "@/lib/exchange-rate";
+import type { ManagerSettings, StorageBackend } from "@/lib/store-settings";
+import type { Product } from "@/lib/types";
+import { formatarBRL } from "@/lib/validators";
+
+interface AdminStatePayload {
+  settings: ManagerSettings;
+  exchangeRate: LiveExchangeRate;
+  storageBackend: StorageBackend;
+  isVercelWithoutPersistentStorage: boolean;
+  cjConfigured: boolean;
+  isDefaultPassword: boolean;
+}
+
+interface AdminDashboardClientProps {
+  initialAuthenticated: boolean;
+}
+
+function simularPrecoBrasilCliente(
+  custoUsd: number,
+  cotacaoEfetiva: number,
+  freteUsd: number,
+  icmsPercent: number,
+  margemPercent: number
+) {
+  const baseUsd = Math.max(0.5, custoUsd) + Math.max(0, freteUsd);
+  const baseBrl = baseUsd * cotacaoEfetiva;
+  const iiUsd = baseUsd <= 50 ? baseUsd * 0.2 : Math.max(0, baseUsd * 0.6 - 20);
+  const iiBrl = iiUsd * cotacaoEfetiva;
+  const icmsRate = Math.min(Math.max(icmsPercent / 100, 0), 0.35);
+  const subtotalComII = baseBrl + iiBrl;
+  const icmsBrl = subtotalComII / (1 - icmsRate) - subtotalComII;
+  const impostosBrl = iiBrl + icmsBrl;
+  const custoTotalBrl = baseBrl + impostosBrl;
+  const bruto = custoTotalBrl * (1 + margemPercent / 100);
+  const inteiro = Math.floor(bruto);
+  const decimal = bruto - inteiro;
+  const precoFinal =
+    bruto <= 10 ? Math.ceil(bruto) - 0.1 : decimal <= 0.4 ? inteiro + 0.9 : inteiro + 1.9;
+  const lucroLiquido = Math.max(0, precoFinal - custoTotalBrl);
+
+  return {
+    baseBrl,
+    impostosBrl,
+    custoTotalBrl,
+    precoFinal,
+    lucroLiquido,
+  };
+}
+
+export function AdminDashboardClient({
+  initialAuthenticated,
+}: AdminDashboardClientProps) {
+  const [authenticated, setAuthenticated] = useState(initialAuthenticated);
+  const [password, setPassword] = useState("");
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginError, setLoginError] = useState("");
+
+  const [loading, setLoading] = useState(initialAuthenticated);
+  const [saving, setSaving] = useState(false);
+  const [refreshingRate, setRefreshingRate] = useState(false);
+  const [saveMessage, setSaveMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+
+  const [data, setData] = useState<AdminStatePayload | null>(null);
+  const [form, setForm] = useState<ManagerSettings | null>(null);
+
+  // Adicionar PIDs manualmente
+  const [newPidInput, setNewPidInput] = useState("");
+
+  // Simulador de lucro
+  const [simCustoUsd, setSimCustoUsd] = useState("10");
+
+  // Busca integrada na CJ
+  const [cjQuery, setCjQuery] = useState("");
+  const [cjSearching, setCjSearching] = useState(false);
+  const [cjSearchError, setCjSearchError] = useState("");
+  const [cjResults, setCjResults] = useState<Product[]>([]);
+
+  const loadSettings = async (refreshRate = false) => {
+    if (refreshRate) setRefreshingRate(true);
+    else setLoading(true);
+    setErrorMessage("");
+    try {
+      const resp = await fetch(
+        `/api/admin/settings${refreshRate ? "?refreshRate=1" : ""}`,
+        { cache: "no-store" }
+      );
+      if (resp.status === 401) {
+        setAuthenticated(false);
+        return;
+      }
+      const json = (await resp.json()) as AdminStatePayload & { error?: string };
+      if (!resp.ok) {
+        setErrorMessage(json.error || "Não foi possível carregar as configurações.");
+        return;
+      }
+      setData(json);
+      setForm(json.settings);
+    } catch {
+      setErrorMessage("Erro de conexão ao carregar o painel do gestor.");
+    } finally {
+      setLoading(false);
+      setRefreshingRate(false);
+    }
+  };
+
+  useEffect(() => {
+    if (authenticated) {
+      loadSettings(false);
+    }
+  }, [authenticated]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginLoading(true);
+    setLoginError("");
+    try {
+      const resp = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password }),
+      });
+      const json = await resp.json();
+      if (!resp.ok) {
+        setLoginError(json.error || "Senha inválida.");
+        return;
+      }
+      setPassword("");
+      setAuthenticated(true);
+    } catch {
+      setLoginError("Erro ao autenticar.");
+    } finally {
+      setLoginLoading(false);
+    }
+  };
+
+  const handleLogout = async () => {
+    await fetch("/api/admin/logout", { method: "POST" });
+    setAuthenticated(false);
+    setData(null);
+    setForm(null);
+  };
+
+  const handleSave = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!form) return;
+
+    setSaving(true);
+    setSaveMessage("");
+    setErrorMessage("");
+    try {
+      const resp = await fetch("/api/admin/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(form),
+      });
+      const json = await resp.json();
+      if (!resp.ok) {
+        setErrorMessage(json.error || "Falha ao salvar configurações.");
+        return;
+      }
+      setForm(json.settings);
+      setData((prev) =>
+        prev
+          ? {
+              ...prev,
+              settings: json.settings,
+              exchangeRate: json.exchangeRate,
+              storageBackend: json.storageBackend,
+              isVercelWithoutPersistentStorage: json.isVercelWithoutPersistentStorage,
+            }
+          : prev
+      );
+      setSaveMessage("Configurações salvas! A vitrine já está usando os novos valores.");
+      setTimeout(() => setSaveMessage(""), 5000);
+    } catch {
+      setErrorMessage("Erro de conexão ao salvar.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const addPidToCurated = (
+    rawPids: string,
+    override?: { tituloPt?: string; categoriaPt?: string }
+  ) => {
+    if (!form) return;
+    const pids = rawPids
+      .split(/[\s,;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (pids.length === 0) return;
+
+    const merged = Array.from(new Set([...form.cjCuratedPids, ...pids]));
+    const nextOverrides = { ...form.cjCuratedOverrides };
+    if (override && pids.length === 1) {
+      nextOverrides[pids[0]] = {
+        ...nextOverrides[pids[0]],
+        ...override,
+      };
+    }
+
+    setForm({
+      ...form,
+      cjCuratedPids: merged,
+      cjCuratedOverrides: nextOverrides,
+    });
+    setNewPidInput("");
+  };
+
+  const removePid = (pid: string) => {
+    if (!form) return;
+    const nextOverrides = { ...form.cjCuratedOverrides };
+    delete nextOverrides[pid];
+    setForm({
+      ...form,
+      cjCuratedPids: form.cjCuratedPids.filter((p) => p !== pid),
+      cjCuratedOverrides: nextOverrides,
+    });
+  };
+
+  const updateOverride = (
+    pid: string,
+    field: "tituloPt" | "categoriaPt",
+    value: string
+  ) => {
+    if (!form) return;
+    setForm({
+      ...form,
+      cjCuratedOverrides: {
+        ...form.cjCuratedOverrides,
+        [pid]: {
+          ...form.cjCuratedOverrides[pid],
+          [field]: value,
+        },
+      },
+    });
+  };
+
+  const handleCJSearch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setCjSearchError("");
+    if (!cjQuery.trim()) return;
+    setCjSearching(true);
+    try {
+      const resp = await fetch(
+        `/api/admin/cj-search?q=${encodeURIComponent(cjQuery.trim())}`
+      );
+      const json = await resp.json();
+      if (!resp.ok) {
+        setCjSearchError(json.error || "Não foi possível buscar na CJ.");
+        setCjResults([]);
+        return;
+      }
+      setCjResults(json.produtos || []);
+    } catch {
+      setCjSearchError("Erro de rede ao consultar a CJ Dropshipping.");
+    } finally {
+      setCjSearching(false);
+    }
+  };
+
+  const cotacaoSimulada = useMemo(() => {
+    if (!form || !data) return 5.65;
+    if (form.usdRateMode === "manual") {
+      return Number(form.usdToBrlManual) || 5.65;
+    }
+    const base = data.exchangeRate.cotacaoBase || 5.65;
+    return Math.round(base * (1 + (Number(form.usdSpreadPercent) || 0) / 100) * 100) / 100;
+  }, [form, data]);
+
+  const simulacao = useMemo(() => {
+    if (!form) return null;
+    const usd = Number(simCustoUsd.replace(",", ".")) || 0;
+    return simularPrecoBrasilCliente(
+      usd,
+      cotacaoSimulada,
+      form.estimatedShippingUsd,
+      form.icmsRatePercent,
+      form.profitMarginPercent
+    );
+  }, [simCustoUsd, cotacaoSimulada, form]);
+
+  // === TELA DE LOGIN ===
+  if (!authenticated) {
+    return (
+      <main className="mx-auto max-w-md px-4 py-16">
+        <div className="rounded-3xl border border-slate-200 bg-white p-8 shadow-sm">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 text-emerald-400">
+            <Lock className="h-6 w-6" />
+          </div>
+          <h1 className="mt-4 text-2xl font-extrabold text-slate-950">
+            Painel do Gestor
+          </h1>
+          <p className="mt-1.5 text-sm text-slate-600">
+            Acesse para editar margem de lucro, cotação do dólar automática, modo de pedido CJ e
+            produtos da vitrine.
+          </p>
+
+          <form onSubmit={handleLogin} className="mt-6 space-y-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Senha do Gestor
+              </label>
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Digite a senha do gestor"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
+              />
+            </div>
+
+            {loginError && (
+              <p className="rounded-xl bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700 border border-rose-200">
+                {loginError}
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={loginLoading}
+              className="flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm font-bold text-white transition hover:bg-emerald-600 disabled:opacity-60 cursor-pointer"
+            >
+              {loginLoading ? (
+                <Loader2 className="h-4 w-4 animate-spin" />
+              ) : (
+                "Entrar no Painel"
+              )}
+            </button>
+          </form>
+
+          <p className="mt-5 text-[11px] text-slate-500 leading-relaxed">
+            Configure a variável <code className="font-mono text-slate-700">ADMIN_PASSWORD</code>{" "}
+            na Vercel para definir sua senha pessoal. Enquanto não configurada, a senha inicial é{" "}
+            <code className="font-mono font-bold text-slate-700">lnstore123</code>.
+          </p>
+        </div>
+      </main>
+    );
+  }
+
+  if (loading || !form || !data) {
+    return (
+      <main className="mx-auto flex max-w-6xl items-center justify-center px-4 py-24">
+        <div className="flex items-center gap-3 text-sm font-semibold text-slate-600">
+          <Loader2 className="h-5 w-5 animate-spin text-emerald-600" />
+          Carregando configurações do gestor e cotação do dólar...
+        </div>
+      </main>
+    );
+  }
+
+  return (
+    <main className="mx-auto max-w-6xl px-4 py-8">
+      {/* Topo */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-3">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 text-emerald-400">
+            <Settings2 className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-extrabold text-slate-950">
+              Configurações do Gestor
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-600">
+              Controle dólar automático, margem de lucro, pedidos CJ e produtos da vitrine em tempo
+              real.
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/"
+            target="_blank"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+          >
+            Ver Vitrine
+            <ExternalLink className="h-3.5 w-3.5" />
+          </Link>
+          <button
+            type="button"
+            onClick={() => handleSave()}
+            disabled={saving}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Salvar Alterações
+          </button>
+          <button
+            type="button"
+            onClick={handleLogout}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 hover:bg-rose-50 hover:text-rose-700 cursor-pointer"
+          >
+            <LogOut className="h-3.5 w-3.5" />
+            Sair
+          </button>
+        </div>
+      </div>
+
+      {/* Avisos de segurança / persistência */}
+      <div className="mt-5 space-y-2.5">
+        {data.isDefaultPassword && (
+          <div className="flex items-start gap-2.5 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600 mt-0.5" />
+            <span>
+              <strong>Segurança:</strong> você ainda está usando a senha padrão (
+              <code className="font-mono">lnstore123</code>). Cadastre a variável{" "}
+              <code className="font-mono font-bold">ADMIN_PASSWORD</code> nas Environment Variables
+              da Vercel para proteger seu painel.
+            </span>
+          </div>
+        )}
+
+        {data.isVercelWithoutPersistentStorage && (
+          <div className="flex items-start gap-2.5 rounded-2xl border border-sky-200 bg-sky-50 px-4 py-3 text-xs text-sky-950">
+            <Cloud className="h-4 w-4 shrink-0 text-sky-600 mt-0.5" />
+            <span>
+              <strong>Persistência permanente na Vercel:</strong> sem um banco conectado, as edições
+              feitas aqui ficam apenas em memória temporária da Vercel. Para salvar permanentemente
+              (grátis), abra seu projeto na Vercel → aba <strong>Storage</strong> →{" "}
+              <strong>Create Database → Upstash Redis</strong> → conectar ao projeto e fazer 1
+              Redeploy. O código já detecta o Redis automaticamente!
+            </span>
+          </div>
+        )}
+
+        {saveMessage && (
+          <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800">
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+            {saveMessage}
+          </div>
+        )}
+
+        {errorMessage && (
+          <div className="flex items-center gap-2 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-800">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-rose-600" />
+            {errorMessage}
+          </div>
+        )}
+      </div>
+
+      {/* Cards de Status */}
+      <div className="mt-6 grid gap-4 md:grid-cols-3">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              Dólar Aplicado na Loja
+            </span>
+            <button
+              type="button"
+              onClick={() => loadSettings(true)}
+              disabled={refreshingRate}
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 cursor-pointer"
+            >
+              <RefreshCw className={`h-3 w-3 ${refreshingRate ? "animate-spin" : ""}`} />
+              Atualizar
+            </button>
+          </div>
+          <div className="mt-2 flex items-baseline gap-2">
+            <span className="text-2xl font-extrabold text-slate-950">
+              R$ {cotacaoSimulada.toFixed(2).replace(".", ",")}
+            </span>
+            <span className="text-xs font-medium text-slate-500">
+              {form.usdRateMode === "auto"
+                ? `(base R$ ${data.exchangeRate.cotacaoBase.toFixed(2)} + ${form.usdSpreadPercent}% spread)`
+                : "(modo manual)"}
+            </span>
+          </div>
+          <p className="mt-1.5 text-[11px] text-slate-500">
+            Fonte:{" "}
+            <strong className="text-slate-700">
+              {data.exchangeRate.fonte === "awesomeapi"
+                ? "AwesomeAPI (USD-BRL ao vivo)"
+                : data.exchangeRate.fonte === "er-api"
+                  ? "Open ER-API (USD-BRL ao vivo)"
+                  : "Manual"}
+            </strong>
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            Conexão CJ Dropshipping
+          </span>
+          <div className="mt-2 flex items-center gap-2">
+            <span
+              className={`h-2.5 w-2.5 rounded-full ${
+                data.cjConfigured ? "bg-emerald-500" : "bg-amber-500"
+              }`}
+            />
+            <span className="text-base font-extrabold text-slate-950">
+              {data.cjConfigured ? "API Conectada" : "Modo Demo Local"}
+            </span>
+          </div>
+          <p className="mt-1.5 text-[11px] text-slate-500">
+            {data.cjConfigured
+              ? "CJ_API_KEY ativa no servidor. Buscas, frete e pedidos reais liberados."
+              : "Cadastre CJ_API_KEY nas Environment Variables da Vercel para ativar."}
+          </p>
+        </div>
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+          <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
+            Persistência do Painel
+          </span>
+          <div className="mt-2 flex items-center gap-2">
+            {data.storageBackend === "redis" ? (
+              <Cloud className="h-4 w-4 text-emerald-600" />
+            ) : (
+              <HardDrive className="h-4 w-4 text-slate-600" />
+            )}
+            <span className="text-base font-extrabold text-slate-950">
+              {data.storageBackend === "redis"
+                ? "Nuvem (Redis)"
+                : data.storageBackend === "file"
+                  ? "Arquivo Local"
+                  : "Memória Temporária"}
+            </span>
+          </div>
+          <p className="mt-1.5 text-[11px] text-slate-500">
+            Última atualização: {new Date(form.updatedAt).toLocaleString("pt-BR")}
+          </p>
+        </div>
+      </div>
+
+      <form onSubmit={handleSave} className="mt-6 space-y-6">
+        {/* BLOCO 1: CÂMBIO, MARGEM & SIMULADOR */}
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
+          <div className="flex items-center gap-2.5">
+            <DollarSign className="h-5 w-5 text-emerald-600" />
+            <h2 className="text-lg font-extrabold text-slate-950">
+              1. Cotação do Dólar, Impostos e Margem de Lucro
+            </h2>
+          </div>
+
+          <div className="mt-6 grid gap-8 lg:grid-cols-12">
+            <div className="lg:col-span-7 space-y-5">
+              {/* Modo do dólar */}
+              <div>
+                <label className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                  Modo de Cotação USD → BRL
+                </label>
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, usdRateMode: "auto" })}
+                    className={`rounded-2xl border p-3.5 text-left transition cursor-pointer ${
+                      form.usdRateMode === "auto"
+                        ? "border-emerald-600 bg-emerald-50/70"
+                        : "border-slate-200 bg-white hover:border-slate-300"
+                    }`}
+                  >
+                    <p className="text-sm font-bold text-slate-950">
+                      Automático da Internet
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      Puxa a cotação comercial em tempo real (atualiza a cada 15 min).
+                    </p>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setForm({ ...form, usdRateMode: "manual" })}
+                    className={`rounded-2xl border p-3.5 text-left transition cursor-pointer ${
+                      form.usdRateMode === "manual"
+                        ? "border-slate-900 bg-slate-50"
+                        : "border-slate-200 bg-white hover:border-slate-300"
+                    }`}
+                  >
+                    <p className="text-sm font-bold text-slate-950">Fixo Manual</p>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      Você trava exatamente o valor do dólar que deseja usar.
+                    </p>
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                {form.usdRateMode === "auto" ? (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Spread Cambial / IOF sobre o dólar (%)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0"
+                      max="30"
+                      value={form.usdSpreadPercent}
+                      onChange={(e) =>
+                        setForm({ ...form, usdSpreadPercent: Number(e.target.value) })
+                      }
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold focus:border-emerald-500 focus:bg-white focus:outline-none"
+                    />
+                    <p className="mt-1 text-[11px] text-slate-500">
+                      Ex.: 4% protege contra IOF e diferença do dólar cartão/remessa.
+                    </p>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Cotação Manual (R$ por US$ 1,00)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      min="1"
+                      max="25"
+                      value={form.usdToBrlManual}
+                      onChange={(e) =>
+                        setForm({ ...form, usdToBrlManual: Number(e.target.value) })
+                      }
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold focus:border-emerald-500 focus:bg-white focus:outline-none"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Sua Margem de Lucro (%)
+                  </label>
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    max="400"
+                    value={form.profitMarginPercent}
+                    onChange={(e) =>
+                      setForm({ ...form, profitMarginPercent: Number(e.target.value) })
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  />
+                  <p className="mt-1 text-[11px] text-slate-500">
+                    Aplicada sobre o custo total já com frete e impostos reservados.
+                  </p>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Frete Médio Embutido (US$)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0"
+                    max="100"
+                    value={form.estimatedShippingUsd}
+                    onChange={(e) =>
+                      setForm({ ...form, estimatedShippingUsd: Number(e.target.value) })
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Alíquota ICMS Remessa Conforme (%)
+                  </label>
+                  <input
+                    type="number"
+                    step="1"
+                    min="0"
+                    max="35"
+                    value={form.icmsRatePercent}
+                    onChange={(e) =>
+                      setForm({ ...form, icmsRatePercent: Number(e.target.value) })
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  />
+                </div>
+
+                <div className="sm:col-span-2">
+                  <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Frete Grátis Standard para pedidos acima de (R$)
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0"
+                    max="5000"
+                    value={form.freeShippingThresholdBrl}
+                    onChange={(e) =>
+                      setForm({
+                        ...form,
+                        freeShippingThresholdBrl: Number(e.target.value),
+                      })
+                    }
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Simulador ao vivo */}
+            <div className="lg:col-span-5">
+              <div className="h-full rounded-2xl border border-emerald-200 bg-emerald-50/50 p-5 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-800">
+                    <Calculator className="h-4 w-4" />
+                    Simulador de Lucro em Tempo Real
+                  </div>
+                  <p className="mt-1 text-xs text-slate-600">
+                    Teste quanto vai sobrar no seu bolso para qualquer produto da CJ:
+                  </p>
+
+                  <div className="mt-4">
+                    <label className="block text-xs font-bold text-slate-700 mb-1">
+                      Preço do produto na CJ (US$)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.5"
+                      min="0.5"
+                      value={simCustoUsd}
+                      onChange={(e) => setSimCustoUsd(e.target.value)}
+                      className="w-full rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-950 focus:border-emerald-600 focus:outline-none"
+                    />
+                  </div>
+
+                  {simulacao && (
+                    <div className="mt-4 space-y-2 rounded-xl bg-white p-4 border border-emerald-100 text-xs">
+                      <div className="flex justify-between text-slate-600">
+                        <span>Produto + frete (USD → BRL)</span>
+                        <span className="font-semibold text-slate-900">
+                          {formatarBRL(simulacao.baseBrl)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-slate-600">
+                        <span>Impostos reservados (II + ICMS)</span>
+                        <span className="font-semibold text-slate-900">
+                          {formatarBRL(simulacao.impostosBrl)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between border-t border-slate-100 pt-2 text-slate-700">
+                        <span>Custo total estimado</span>
+                        <span className="font-bold text-slate-950">
+                          {formatarBRL(simulacao.custoTotalBrl)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between border-t border-slate-100 pt-2 text-sm">
+                        <span className="font-bold text-slate-900">Preço na Vitrine</span>
+                        <span className="font-extrabold text-slate-950">
+                          {formatarBRL(simulacao.precoFinal)}
+                        </span>
+                      </div>
+                      <div className="flex justify-between rounded-lg bg-emerald-100/80 px-3 py-2 text-sm">
+                        <span className="inline-flex items-center gap-1 font-bold text-emerald-900">
+                          <TrendingUp className="h-4 w-4" />
+                          Seu Lucro Estimado
+                        </span>
+                        <span className="font-extrabold text-emerald-800">
+                          {formatarBRL(simulacao.lucroLiquido)}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                <p className="mt-3 text-[11px] text-slate-500">
+                  O cliente paga o <strong>Preço na Vitrine</strong> no seu Pix; você paga o custo na
+                  CJ e fica com a diferença.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* BLOCO 2: MODO DE PEDIDO CJ */}
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
+          <div className="flex items-center gap-2.5">
+            <ShieldCheck className="h-5 w-5 text-emerald-600" />
+            <h2 className="text-lg font-extrabold text-slate-950">
+              2. Modo de Envio de Pedidos para a CJ Dropshipping
+            </h2>
+          </div>
+
+          <div className="mt-4 grid gap-4 md:grid-cols-2">
+            <label
+              className={`cursor-pointer rounded-2xl border p-5 transition ${
+                form.cjOrderPayType === 3
+                  ? "border-emerald-600 bg-emerald-50/60"
+                  : "border-slate-200 hover:border-slate-300"
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                <input
+                  type="radio"
+                  name="cjOrderPayType"
+                  checked={form.cjOrderPayType === 3}
+                  onChange={() => setForm({ ...form, cjOrderPayType: 3 })}
+                  className="mt-1 h-4 w-4 accent-emerald-600"
+                />
+                <div>
+                  <span className="inline-block rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800 mb-1">
+                    RECOMENDADO PARA PIX MANUAL
+                  </span>
+                  <p className="text-sm font-bold text-slate-950">
+                    Modo 3 — Criar Pré-pedido Seguro na CJ
+                  </p>
+                  <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                    Envia o pedido com endereço e CPF para sua conta CJ sem descontar seu saldo.
+                    Você só confirma e paga a CJ depois que o Pix cair na sua conta.
+                  </p>
+                </div>
+              </div>
+            </label>
+
+            <label
+              className={`cursor-pointer rounded-2xl border p-5 transition ${
+                form.cjOrderPayType === 2
+                  ? "border-slate-900 bg-slate-50"
+                  : "border-slate-200 hover:border-slate-300"
+              }`}
+            >
+              <div className="flex items-start gap-3">
+                <input
+                  type="radio"
+                  name="cjOrderPayType"
+                  checked={form.cjOrderPayType === 2}
+                  onChange={() => setForm({ ...form, cjOrderPayType: 2 })}
+                  className="mt-1 h-4 w-4 accent-slate-900"
+                />
+                <div>
+                  <span className="inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-[10px] font-bold text-amber-800 mb-1">
+                    DÉBITO IMEDIATO
+                  </span>
+                  <p className="text-sm font-bold text-slate-950">
+                    Modo 2 — Pagar Automaticamente com Saldo CJ
+                  </p>
+                  <p className="mt-1 text-xs text-slate-600 leading-relaxed">
+                    Debita sua carteira CJ assim que o cliente finaliza o checkout. Use apenas se
+                    tiver saldo pré-carregado e confirmação automática de pagamento.
+                  </p>
+                </div>
+              </div>
+            </label>
+          </div>
+        </section>
+
+        {/* BLOCO 3: CURADORIA DE PRODUTOS CJ */}
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
+          <div className="flex items-center gap-2.5">
+            <PackagePlus className="h-5 w-5 text-emerald-600" />
+            <h2 className="text-lg font-extrabold text-slate-950">
+              3. Produtos da Vitrine CJ (PIDs Curados + Busca na CJ)
+            </h2>
+          </div>
+          <p className="mt-1 text-xs text-slate-600">
+            Adicione os PIDs dos produtos que quer vender na LNStore e, se quiser, traduza o título
+            e categoria para português. Se a lista ficar vazia, a vitrine usa a palavra-chave padrão
+            abaixo.
+          </p>
+
+          {/* Palavra-chave fallback */}
+          <div className="mt-5 grid gap-4 md:grid-cols-2">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Adicionar PID da CJ manualmente (pode colar vários separados por vírgula)
+              </label>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={newPidInput}
+                  onChange={(e) => setNewPidInput(e.target.value)}
+                  placeholder="Ex.: 17234567890, 17234567891"
+                  className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => addPidToCurated(newPidInput)}
+                  className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  Adicionar
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Palavra-chave padrão (quando não houver PIDs curados)
+              </label>
+              <input
+                type="text"
+                value={form.cjDefaultKeyword}
+                onChange={(e) => setForm({ ...form, cjDefaultKeyword: e.target.value })}
+                placeholder="Ex.: car magnetic holder"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Lista de PIDs Curados */}
+          <div className="mt-5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+              PIDs Selecionados para a Vitrine ({form.cjCuratedPids.length})
+            </h3>
+
+            {form.cjCuratedPids.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-5 text-center text-xs text-slate-500">
+                Nenhum PID curado adicionado ainda. Use o buscador da CJ abaixo ou cole PIDs acima
+                e clique em <strong>Salvar Alterações</strong>.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {form.cjCuratedPids.map((pid) => {
+                  const ov = form.cjCuratedOverrides[pid] || {};
+                  return (
+                    <div
+                      key={pid}
+                      className="grid gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 md:grid-cols-12 md:items-center"
+                    >
+                      <div className="md:col-span-3">
+                        <span className="block text-[10px] font-bold uppercase text-slate-500">
+                          PID CJ
+                        </span>
+                        <span className="font-mono text-xs font-bold text-slate-900 break-all">
+                          {pid}
+                        </span>
+                      </div>
+                      <div className="md:col-span-5">
+                        <input
+                          type="text"
+                          value={ov.tituloPt || ""}
+                          onChange={(e) => updateOverride(pid, "tituloPt", e.target.value)}
+                          placeholder="Título em português (opcional)"
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
+                        />
+                      </div>
+                      <div className="md:col-span-3">
+                        <input
+                          type="text"
+                          value={ov.categoriaPt || ""}
+                          onChange={(e) => updateOverride(pid, "categoriaPt", e.target.value)}
+                          placeholder="Categoria (ex.: Automotivo)"
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs focus:border-emerald-500 focus:outline-none"
+                        />
+                      </div>
+                      <div className="md:col-span-1 flex justify-end">
+                        <button
+                          type="button"
+                          onClick={() => removePid(pid)}
+                          className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                          aria-label={`Remover PID ${pid}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Buscador Integrado na CJ */}
+          <div className="mt-7 border-t border-slate-100 pt-6">
+            <h3 className="text-sm font-bold text-slate-900">
+              Pesquisar produtos diretamente na CJ Dropshipping
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Pesquise em inglês (como funciona o buscador da CJ) para ver custo em dólar, preço
+              final em reais e adicionar à sua vitrine com 1 clique.
+            </p>
+
+            <div className="mt-3 flex gap-2">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={cjQuery}
+                  onChange={(e) => setCjQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleCJSearch(e);
+                    }
+                  }}
+                  placeholder="Ex.: car phone holder, portable pressure washer, led sensor light"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={handleCJSearch}
+                disabled={cjSearching}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-600 disabled:opacity-60 cursor-pointer"
+              >
+                {cjSearching ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  "Buscar na CJ"
+                )}
+              </button>
+            </div>
+
+            {cjSearchError && (
+              <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800">
+                {cjSearchError}
+              </p>
+            )}
+
+            {cjResults.length > 0 && (
+              <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {cjResults.map((prod) => {
+                  const alreadyAdded = form.cjCuratedPids.includes(prod.pid);
+                  const estLucro = Math.max(
+                    0,
+                    prod.precoBrl - prod.pricing.custoTotalComImpostosBrl
+                  );
+
+                  return (
+                    <div
+                      key={prod.pid}
+                      className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white"
+                    >
+                      <img
+                        src={prod.imagemPrincipal}
+                        alt={prod.titulo}
+                        className="aspect-[4/3] w-full object-cover bg-slate-100"
+                      />
+                      <div className="flex flex-1 flex-col p-3.5 text-xs">
+                        <span className="font-mono text-[10px] text-slate-400">
+                          PID: {prod.pid}
+                        </span>
+                        <p className="mt-1 line-clamp-2 font-bold text-slate-900">
+                          {prod.titulo}
+                        </p>
+                        <div className="mt-2.5 space-y-1 border-t border-slate-100 pt-2">
+                          <div className="flex justify-between text-slate-500">
+                            <span>Custo CJ:</span>
+                            <strong className="text-slate-800">
+                              US$ {prod.precoUsd.toFixed(2)}
+                            </strong>
+                          </div>
+                          <div className="flex justify-between text-slate-500">
+                            <span>Preço Vitrine:</span>
+                            <strong className="text-slate-950">
+                              {formatarBRL(prod.precoBrl)}
+                            </strong>
+                          </div>
+                          <div className="flex justify-between text-emerald-700 font-bold">
+                            <span>Lucro Est.:</span>
+                            <span>{formatarBRL(estLucro)}</span>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={alreadyAdded}
+                          onClick={() => addPidToCurated(prod.pid)}
+                          className={`mt-3 w-full rounded-xl py-2 text-xs font-bold transition cursor-pointer ${
+                            alreadyAdded
+                              ? "bg-emerald-100 text-emerald-800 cursor-default"
+                              : "bg-slate-900 text-white hover:bg-emerald-600"
+                          }`}
+                        >
+                          {alreadyAdded ? "Já está na Vitrine" : "+ Adicionar à Vitrine"}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Botão de salvar no rodapé */}
+        <div className="flex items-center justify-end gap-3 pt-2">
+          <button
+            type="submit"
+            disabled={saving}
+            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+          >
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+            Salvar Todas as Configurações
+          </button>
+        </div>
+      </form>
+    </main>
+  );
+}

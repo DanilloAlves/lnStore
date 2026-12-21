@@ -1,0 +1,66 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getAdminPasswordConfig, isAdminAuthenticated } from "@/lib/admin-auth";
+import { getServerConfig } from "@/lib/config";
+import {
+  getEffectiveStoreRuntime,
+  saveManagerSettings,
+  type ManagerSettings,
+} from "@/lib/store-settings";
+
+export async function GET(req: NextRequest) {
+  const authed = await isAdminAuthenticated();
+  if (!authed) {
+    return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
+  }
+
+  const { searchParams } = new URL(req.url);
+  const refreshRate = searchParams.get("refreshRate") === "1";
+
+  const runtime = await getEffectiveStoreRuntime({
+    forceRefreshRate: refreshRate,
+    forceReloadSettings: true,
+  });
+  const serverCfg = getServerConfig();
+  const { isDefaultPassword } = getAdminPasswordConfig();
+
+  return NextResponse.json({
+    settings: runtime.settings,
+    exchangeRate: runtime.exchangeRate,
+    storageBackend: runtime.storageBackend,
+    isVercelWithoutPersistentStorage: runtime.isVercelWithoutPersistentStorage,
+    cjConfigured: serverCfg.cjConfigured,
+    isDefaultPassword,
+  });
+}
+
+export async function PUT(req: NextRequest) {
+  const authed = await isAdminAuthenticated();
+  if (!authed) {
+    return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
+  }
+
+  try {
+    const body = (await req.json()) as Partial<ManagerSettings>;
+    const saved = await saveManagerSettings(body);
+    const runtime = await getEffectiveStoreRuntime({
+      forceRefreshRate: true,
+      forceReloadSettings: false,
+    });
+
+    return NextResponse.json({
+      ok: true,
+      settings: saved.settings,
+      storageBackend: saved.storageBackend,
+      isVercelWithoutPersistentStorage: runtime.isVercelWithoutPersistentStorage,
+      exchangeRate: runtime.exchangeRate,
+    });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error ? error.message : "Erro ao salvar configurações.",
+      },
+      { status: 400 }
+    );
+  }
+}

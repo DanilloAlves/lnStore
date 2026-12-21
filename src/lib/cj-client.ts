@@ -1,5 +1,9 @@
 import { getServerConfig } from "./config";
 import { calcularPrecoBrasil, parseCJPriceUsd } from "./pricing";
+import {
+  getEffectiveStoreRuntime,
+  type EffectiveStoreRuntime,
+} from "./store-settings";
 import type {
   CheckoutCustomer,
   FreightOption,
@@ -154,15 +158,35 @@ function normalizeImageList(raw: unknown, fallback?: string): string[] {
   return Array.from(new Set(list));
 }
 
-function mapCJListItemToProduct(raw: Record<string, unknown>): Product {
+function buildPricingArgs(runtime: EffectiveStoreRuntime) {
+  return {
+    cotacaoUsdBrl: runtime.exchangeRate.cotacaoEfetiva,
+    freteEstimadoUsd: runtime.settings.estimatedShippingUsd,
+    margemLucro: runtime.settings.profitMarginPercent / 100,
+    icmsRate: runtime.settings.icmsRatePercent / 100,
+  };
+}
+
+function mapCJListItemToProduct(
+  raw: Record<string, unknown>,
+  runtime: EffectiveStoreRuntime
+): Product {
   const pid = String(raw.id || raw.pid || "");
   const sku = String(raw.sku || raw.productSku || pid);
-  const titulo = String(raw.nameEn || raw.productNameEn || raw.name || "Produto Importado CJ");
-  const categoria = String(
-    raw.threeCategoryName || raw.twoCategoryName || raw.categoryName || "Importados CJ"
-  );
+  const override = runtime.settings.cjCuratedOverrides[pid];
+
+  const titulo =
+    override?.tituloPt ||
+    String(raw.nameEn || raw.productNameEn || raw.name || "Produto Importado CJ");
+  const categoria =
+    override?.categoriaPt ||
+    String(raw.threeCategoryName || raw.twoCategoryName || raw.categoryName || "Importados CJ");
+  const descricaoCurta =
+    override?.descricaoPt ||
+    "Produto selecionado diretamente da CJ Dropshipping com rastreio completo e impostos inclusos.";
+
   const precoUsd = parseCJPriceUsd(raw.sellPrice ?? raw.nowPrice ?? raw.sellprice ?? 8);
-  const pricing = calcularPrecoBrasil(precoUsd);
+  const pricing = calcularPrecoBrasil(precoUsd, buildPricingArgs(runtime));
   const imagemPrincipal =
     String(raw.bigImage || raw.productImage || "") || "/images/products/suporte-magnetico.jpg";
   const estoqueTotal = Number(raw.warehouseInventoryNum ?? raw.listedNum ?? 50) || 50;
@@ -185,9 +209,9 @@ function mapCJListItemToProduct(raw: Record<string, unknown>): Product {
     sku,
     titulo,
     categoria,
-    descricaoCurta:
-      "Produto selecionado diretamente da CJ Dropshipping com rastreio completo e impostos inclusos.",
+    descricaoCurta,
     descricaoCompleta:
+      override?.descricaoPt ||
       "Importado sob encomenda via CJ Dropshipping com rastreamento internacional até sua casa no Brasil.",
     especificacoes: [
       `Código CJ (PID): ${pid}`,
@@ -213,13 +237,16 @@ export async function searchCJProducts(params?: {
   keyword?: string;
   page?: number;
   size?: number;
+  ignoreCurated?: boolean;
+  runtime?: EffectiveStoreRuntime;
 }): Promise<Product[]> {
-  const cfg = getServerConfig();
+  const runtime = params?.runtime ?? (await getEffectiveStoreRuntime());
+  const curatedPids = runtime.settings.cjCuratedPids;
 
-  // Se houver PIDs curados configurados e não houver busca livre, carrega os produtos curados
-  if (!params?.keyword && cfg.cjCuratedPids.length > 0) {
+  // Se houver PIDs curados configurados e não for uma busca livre do gestor/usuário
+  if (!params?.ignoreCurated && !params?.keyword && curatedPids.length > 0) {
     const settled = await Promise.allSettled(
-      cfg.cjCuratedPids.map((pid) => getCJProductById(pid))
+      curatedPids.map((pid) => getCJProductById(pid, runtime))
     );
     const curated = settled
       .filter(
@@ -234,7 +261,7 @@ export async function searchCJProducts(params?: {
   const search = new URLSearchParams();
   search.set("page", String(params?.page ?? 1));
   search.set("size", String(Math.min(params?.size ?? 12, 40)));
-  const kw = params?.keyword?.trim() || cfg.cjDefaultKeyword;
+  const kw = params?.keyword?.trim() || runtime.settings.cjDefaultKeyword;
   if (kw) {
     search.set("keyWord", kw);
   }
@@ -242,7 +269,7 @@ export async function searchCJProducts(params?: {
   const data = await cjFetch<{
     content?: Array<{ productList?: Array<Record<string, unknown>> }>;
     list?: Array<Record<string, unknown>>;
-  }>(`/product/listV2?${search.toString()}`, { revalidate: 300 });
+  }>(`/product/listV2?${search.toString()}`, { revalidate: 180 });
 
   const items: Array<Record<string, unknown>> = [];
   if (Array.isArray(data?.content)) {
@@ -257,7 +284,7 @@ export async function searchCJProducts(params?: {
 
   return items
     .filter((item) => Boolean(item.id || item.pid))
-    .map((item) => mapCJListItemToProduct(item));
+    .map((item) => mapCJListItemToProduct(item, runtime));
 }
 
 export async function getCJVariantStock(vid: string): Promise<number | null> {
@@ -281,21 +308,30 @@ export async function getCJVariantStock(vid: string): Promise<number | null> {
   }
 }
 
-export async function getCJProductById(pid: string): Promise<Product | null> {
+export async function getCJProductById(
+  pid: string,
+  providedRuntime?: EffectiveStoreRuntime
+): Promise<Product | null> {
+  const runtime = providedRuntime ?? (await getEffectiveStoreRuntime());
   const raw = await cjFetch<Record<string, unknown>>(
     `/product/query?pid=${encodeURIComponent(pid)}`,
-    { revalidate: 300 }
+    { revalidate: 180 }
   );
 
   if (!raw || !raw.pid) return null;
 
   const productPid = String(raw.pid);
+  const override = runtime.settings.cjCuratedOverrides[productPid];
   const sku = String(raw.productSku || productPid);
-  const titulo = String(raw.productNameEn || raw.productName || "Produto CJ Dropshipping");
-  const categoria = String(raw.categoryName || "Importados CJ");
+  const titulo =
+    override?.tituloPt ||
+    String(raw.productNameEn || raw.productName || "Produto CJ Dropshipping");
+  const categoria =
+    override?.categoriaPt || String(raw.categoryName || "Importados CJ");
   const imagemPrincipal =
     String(raw.productImage || "") || "/images/products/suporte-magnetico.jpg";
   const galeria = normalizeImageList(raw.productImageSet, imagemPrincipal);
+  const pricingArgs = buildPricingArgs(runtime);
 
   const rawVariants = Array.isArray(raw.variants)
     ? (raw.variants as Array<Record<string, unknown>>)
@@ -306,7 +342,7 @@ export async function getCJProductById(pid: string): Promise<Product | null> {
       ? rawVariants.map((v, idx) => {
           const vid = String(v.vid || `${productPid}-${idx}`);
           const vUsd = parseCJPriceUsd(v.variantSellPrice ?? v.variantPrice ?? raw.sellPrice ?? 8);
-          const vPricing = calcularPrecoBrasil(vUsd);
+          const vPricing = calcularPrecoBrasil(vUsd, pricingArgs);
           return {
             id: vid,
             vid,
@@ -322,7 +358,7 @@ export async function getCJProductById(pid: string): Promise<Product | null> {
       : [
           (() => {
             const baseUsd = parseCJPriceUsd(raw.sellPrice ?? 8);
-            const pricing = calcularPrecoBrasil(baseUsd);
+            const pricing = calcularPrecoBrasil(baseUsd, pricingArgs);
             return {
               id: `${productPid}-default`,
               vid: productPid,
@@ -345,9 +381,11 @@ export async function getCJProductById(pid: string): Promise<Product | null> {
     }
   }
 
-  const descLimpa = raw.description
-    ? stripHtml(String(raw.description)).slice(0, 900)
-    : "Produto importado sob encomenda via CJ Dropshipping com rastreio completo até o Brasil.";
+  const descLimpa =
+    override?.descricaoPt ||
+    (raw.description
+      ? stripHtml(String(raw.description)).slice(0, 900)
+      : "Produto importado sob encomenda via CJ Dropshipping com rastreio completo até o Brasil.");
 
   const mainVariant = variantes[0];
   const estoqueTotal = variantes.reduce((sum, v) => sum + v.estoque, 0);
@@ -386,8 +424,11 @@ export async function calculateCJFreight(params: {
   products: Array<{ vid: string; quantity: number }>;
   subtotalBrl: number;
   freeShippingThresholdBrl: number;
+  usdToBrl?: number;
 }): Promise<FreightOption[]> {
-  const cfg = getServerConfig();
+  const runtime = await getEffectiveStoreRuntime();
+  const usdToBrl = params.usdToBrl ?? runtime.exchangeRate.cotacaoEfetiva;
+
   const data = await cjFetch<Array<Record<string, unknown>>>("/logistic/freightCalculate", {
     method: "POST",
     body: {
@@ -407,7 +448,7 @@ export async function calculateCJFreight(params: {
       const logisticName = String(opt.logisticName || `CJ Envio ${idx + 1}`);
       const usd = parseCJPriceUsd(opt.logisticPrice ?? opt.logisticPriceCn ?? 0);
       const prazo = String(opt.logisticAging || "12-25");
-      const rawBrl = Math.round(usd * cfg.usdToBrl * 100) / 100;
+      const rawBrl = Math.round(usd * usdToBrl * 100) / 100;
       const isFree = idx === 0 && params.subtotalBrl >= params.freeShippingThresholdBrl;
       return {
         id: `cj-${idx}-${logisticName.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
@@ -431,11 +472,13 @@ export async function createCJOrder(params: {
   cliente: CheckoutCustomer;
   logisticName: string;
   products: Array<{ vid: string; quantity: number }>;
+  payType?: 2 | 3;
 }): Promise<{
   cjOrderId: string;
   cjOrderStatus: string;
 }> {
-  const cfg = getServerConfig();
+  const runtime = await getEffectiveStoreRuntime();
+  const payType = params.payType ?? runtime.settings.cjOrderPayType;
   const cpfDigits = apenasDigitos(params.cliente.cpf);
   const phoneDigits = apenasDigitos(params.cliente.whatsapp);
   const phoneWithCountry = phoneDigits.startsWith("55") ? `+${phoneDigits}` : `+55${phoneDigits}`;
@@ -460,7 +503,7 @@ export async function createCJOrder(params: {
       consigneeID: cpfDigits,
       logisticName: params.logisticName || "CJPacket Ordinary",
       fromCountryCode: "CN",
-      payType: cfg.cjOrderPayType,
+      payType,
       products: params.products.map((p) => ({
         vid: p.vid,
         quantity: p.quantity,
@@ -470,7 +513,7 @@ export async function createCJOrder(params: {
 
   return {
     cjOrderId: String(data?.orderId || data?.cjOrderId || params.orderNumber),
-    cjOrderStatus: String(data?.orderStatus || (cfg.cjOrderPayType === 2 ? "PAID" : "CREATED")),
+    cjOrderStatus: String(data?.orderStatus || (payType === 2 ? "PAID" : "CREATED")),
   };
 }
 
