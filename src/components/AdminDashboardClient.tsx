@@ -125,9 +125,10 @@ export function AdminDashboardClient({
   const [cjSearchError, setCjSearchError] = useState("");
   const [cjResults, setCjResults] = useState<Product[]>([]);
 
-  // Sourcing 1688.com / Banggood via CJ
+  // Sourcing 1688.com / Alibaba / Banggood via CJ
   const [sourcingUrl, setSourcingUrl] = useState("");
   const [sourcingName, setSourcingName] = useState("");
+  const [sourcingImage, setSourcingImage] = useState("");
   const [sourcingSending, setSourcingSending] = useState(false);
   const [sourcingFeedback, setSourcingFeedback] = useState("");
   const [sourcingError, setSourcingError] = useState("");
@@ -421,6 +422,7 @@ export function AdminDashboardClient({
         body: JSON.stringify({
           sourceUrl: sourcingUrl.trim(),
           productName: sourcingName.trim(),
+          productImage: sourcingImage.trim() || undefined,
         }),
       });
       const json = await resp.json();
@@ -431,6 +433,7 @@ export function AdminDashboardClient({
       setSourcingFeedback(json.mensagem || "Solicitação enviada para a CJ Dropshipping!");
       setSourcingUrl("");
       setSourcingName("");
+      setSourcingImage("");
     } catch {
       setSourcingError("Erro de rede ao solicitar sourcing na CJ.");
     } finally {
@@ -1813,22 +1816,29 @@ export function AdminDashboardClient({
                   type="url"
                   value={sourcingUrl}
                   onChange={(e) => setSourcingUrl(e.target.value)}
-                  placeholder="Cole o link (alibaba.com/product-detail/..., detail.1688.com/... ou banggood.com/...)"
-                  className="md:col-span-6 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs focus:border-emerald-500 focus:outline-none"
+                  placeholder="Link do produto (alibaba.com/..., 1688.com/... ou banggood.com/...)"
+                  className="md:col-span-4 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs focus:border-emerald-500 focus:outline-none"
                 />
-              <input
-                type="text"
-                value={sourcingName}
-                onChange={(e) => setSourcingName(e.target.value)}
-                placeholder="Nome do produto (ex.: Mini Aspirador Automotivo)"
-                className="md:col-span-4 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs focus:border-emerald-500 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={handleRequestSourcing1688}
-                disabled={sourcingSending}
-                className="md:col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-600 disabled:opacity-60 cursor-pointer"
-              >
+                <input
+                  type="text"
+                  value={sourcingName}
+                  onChange={(e) => setSourcingName(e.target.value)}
+                  placeholder="Nome do produto (ex.: Inflador Portátil 150 PSI)"
+                  className="md:col-span-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs focus:border-emerald-500 focus:outline-none"
+                />
+                <input
+                  type="url"
+                  value={sourcingImage}
+                  onChange={(e) => setSourcingImage(e.target.value)}
+                  placeholder="URL da foto (botão direito na foto → Copiar endereço)"
+                  className="md:col-span-3 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs focus:border-emerald-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleRequestSourcing1688}
+                  disabled={sourcingSending}
+                  className="md:col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-600 disabled:opacity-60 cursor-pointer"
+                >
                 {sourcingSending ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (

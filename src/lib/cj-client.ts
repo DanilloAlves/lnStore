@@ -110,13 +110,20 @@ async function cjFetch<T>(
       : { cache: "no-store" }),
   });
 
-  if (!resp.ok) {
-    throw new Error(`Erro na CJ Dropshipping API (${resp.status}) em ${path}`);
+  let json: CJApiResponse<T> | null = null;
+  try {
+    json = (await resp.json()) as CJApiResponse<T>;
+  } catch {
+    json = null;
   }
 
-  const json = (await resp.json()) as CJApiResponse<T>;
-  if (json.result === false || (typeof json.code === "number" && json.code !== 200)) {
-    throw new Error(json.message || `CJ API retornou código ${json.code}`);
+  if (!resp.ok) {
+    const detail = json?.message ? `: ${json.message}` : "";
+    throw new Error(`Erro na CJ Dropshipping API (${resp.status}) em ${path}${detail}`);
+  }
+
+  if (!json || json.result === false || (typeof json.code === "number" && json.code !== 200)) {
+    throw new Error(json?.message || `CJ API retornou código ${json?.code ?? resp.status}`);
   }
 
   return json.data as T;
@@ -682,32 +689,58 @@ export async function getCJTracking(trackNumber: string): Promise<TrackingResult
   };
 }
 
+function cleanUrlForCJ(rawUrl: string, maxLen = 200): string {
+  const trimmed = rawUrl.trim();
+  if (trimmed.length <= maxLen) return trimmed;
+  try {
+    const parsed = new URL(trimmed);
+    const withoutQuery = `${parsed.origin}${parsed.pathname}`;
+    return withoutQuery.slice(0, maxLen);
+  } catch {
+    return trimmed.slice(0, maxLen);
+  }
+}
+
 /**
- * Solicita Sourcing na CJ Dropshipping para qualquer link externo (ex.: 1688.com ou Banggood).
- * A CJ localiza o fabricante na China, faz controle de qualidade e envia ao Brasil com rastreio.
+ * Solicita Sourcing na CJ Dropshipping para qualquer link externo (Alibaba, 1688.com ou Banggood).
+ * Campos oficiais da CJ API v2.0: productName (obrigatório), productImage (obrigatório), productUrl (<= 200 chars).
  */
 export async function createCJSourcingRequest(params: {
   sourceUrl: string;
   productName: string;
-  productImage?: string;
+  productImage: string;
   priceUsd?: number;
   remark?: string;
 }): Promise<{ sourcingId: string; status: string }> {
+  const uid = `LNSRC-${Date.now().toString(36).toUpperCase()}`;
+  const cleanProductUrl = cleanUrlForCJ(params.sourceUrl, 200);
+  const cleanImageUrl = cleanUrlForCJ(params.productImage, 200);
+
+  const payload: Record<string, unknown> = {
+    thirdProductId: uid,
+    thirdVariantId: `${uid}-V1`,
+    thirdProductSku: uid,
+    productName: params.productName.trim().slice(0, 200),
+    productImage: cleanImageUrl,
+    productUrl: cleanProductUrl,
+    remark: (
+      params.remark?.trim() ||
+      `Sourcing LNStore BR. Ref: ${cleanProductUrl}`
+    ).slice(0, 200),
+    acceptSimilar: 1,
+  };
+
+  if (params.priceUsd && Number.isFinite(params.priceUsd) && params.priceUsd > 0) {
+    payload.price = String(Math.round(params.priceUsd * 100) / 100);
+  }
+
   const data = await cjFetch<Record<string, unknown>>("/product/sourcing/create", {
     method: "POST",
-    body: {
-      sourceUrl: params.sourceUrl.trim(),
-      productName: params.productName.trim(),
-      productImage: params.productImage?.trim() || undefined,
-      price: params.priceUsd ? String(params.priceUsd) : undefined,
-      remark:
-        params.remark?.trim() ||
-        "Sourcing solicitado pela LNStore Brasil (envio para BR com rastreio).",
-    },
+    body: payload,
   });
 
   return {
-    sourcingId: String(data?.cjSourcingId || data?.sourcingId || data?.id || "SOLICITADO"),
+    sourcingId: String(data?.cjSourcingId || data?.sourcingId || data?.id || uid),
     status: String(data?.status || "PENDING_REVIEW"),
   };
 }
