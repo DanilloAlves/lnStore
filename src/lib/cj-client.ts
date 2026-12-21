@@ -243,11 +243,20 @@ async function fetchCJListByKeyword(params: {
   runtime: EffectiveStoreRuntime;
   forcedCategoryPt?: string;
 }): Promise<Product[]> {
+  const { prioritizeChinaLowCost, maxSourceCostUsd } = params.runtime.settings;
+
   const search = new URLSearchParams();
   search.set("page", String(params.page));
   search.set("size", String(Math.min(params.size, 40)));
   if (params.keyword.trim()) {
     search.set("keyWord", params.keyword.trim());
+  }
+  // Prioriza estoque direto em armazéns da China (menor custo de fábrica e envio direto CN -> BR)
+  if (prioritizeChinaLowCost) {
+    search.set("countryCode", "CN");
+  }
+  if (maxSourceCostUsd > 0) {
+    search.set("endSellPrice", String(maxSourceCostUsd));
   }
 
   const data = await cjFetch<{
@@ -268,7 +277,7 @@ async function fetchCJListByKeyword(params: {
 
   const extraBlocked = params.runtime.settings.blockedKeywords || [];
 
-  return items
+  const filtered = items
     .filter((item) => {
       if (!item.id && !item.pid) return false;
       const blocked = isBlockedProductContent(
@@ -284,7 +293,15 @@ async function fetchCJListByKeyword(params: {
       );
       return !blocked;
     })
-    .map((item) => mapCJListItemToProduct(item, params.runtime, params.forcedCategoryPt));
+    .map((item) => mapCJListItemToProduct(item, params.runtime, params.forcedCategoryPt))
+    .filter((prod) => (maxSourceCostUsd > 0 ? prod.precoUsd <= maxSourceCostUsd : true));
+
+  // Ordena pelo menor custo de fábrica (USD) quando priorizar baixo custo chinês estiver ativo
+  if (prioritizeChinaLowCost) {
+    filtered.sort((a, b) => a.precoUsd - b.precoUsd);
+  }
+
+  return filtered;
 }
 
 export async function searchCJProducts(params?: {

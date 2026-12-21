@@ -104,6 +104,27 @@ export async function getUnifiedCatalog(params: {
     fontesAtivas.add("demo");
   }
 
+  // Prioriza produtos de baixo custo da China (1688.com -> CJ CN -> Banggood -> demo)
+  if (runtime.settings.prioritizeChinaLowCost && combined.length > 1) {
+    const sourceRank: Record<CatalogSource, number> = {
+      "1688": 0,
+      cj: 1,
+      banggood: 2,
+      demo: 3,
+    };
+    const curatedSet = new Set(runtime.settings.cjCuratedPids);
+    combined.sort((a, b) => {
+      const aCurated = curatedSet.has(a.pid) ? 0 : 1;
+      const bCurated = curatedSet.has(b.pid) ? 0 : 1;
+      if (aCurated !== bCurated) return aCurated - bCurated;
+
+      const rankDiff = sourceRank[a.fonte] - sourceRank[b.fonte];
+      if (rankDiff !== 0) return rankDiff;
+
+      return a.precoUsd - b.precoUsd;
+    });
+  }
+
   const primarySource: CatalogSource = fontesAtivas.has("cj")
     ? "cj"
     : fontesAtivas.has("banggood")

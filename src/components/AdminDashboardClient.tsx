@@ -1067,6 +1067,50 @@ export function AdminDashboardClient({
             ordem em que elas aparecem na vitrine.
           </p>
 
+          {/* Priorização de Armazéns da China (CN) e Baixo Custo */}
+          <div className="mt-5 grid gap-4 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-4 md:grid-cols-12 md:items-center">
+            <label className="md:col-span-7 flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.prioritizeChinaLowCost}
+                onChange={(e) =>
+                  setForm({ ...form, prioritizeChinaLowCost: e.target.checked })
+                }
+                className="mt-1 h-4 w-4 accent-emerald-600"
+              />
+              <div>
+                <p className="text-sm font-bold text-slate-950">
+                  Priorizar Produtos Chineses (Armazém CN) e Menor Custo
+                </p>
+                <p className="mt-0.5 text-xs text-slate-600">
+                  Filtra estoque direto na China (<code className="font-mono">countryCode=CN</code>),
+                  prioriza fornecedores chineses de fábrica (1688 / CJ China) e ordena pelos menores
+                  preços de custo para aumentar sua margem.
+                </p>
+              </div>
+            </label>
+
+            <div className="md:col-span-5">
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                Teto de Custo na Fábrica (US$) — 0 = sem limite
+              </label>
+              <input
+                type="number"
+                step="1"
+                min="0"
+                max="500"
+                value={form.maxSourceCostUsd}
+                onChange={(e) =>
+                  setForm({ ...form, maxSourceCostUsd: Number(e.target.value) })
+                }
+                className="w-full rounded-xl border border-emerald-200 bg-white px-3.5 py-2 text-sm font-bold text-slate-950 focus:border-emerald-600 focus:outline-none"
+              />
+              <p className="mt-1 text-[11px] text-slate-500">
+                Dica: manter até US$ 35–42 deixa o pacote abaixo de US$ 50 (imposto reduzido no Brasil).
+              </p>
+            </div>
+          </div>
+
           {/* Categorias ativas ordenáveis */}
           <div className="mt-5">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">

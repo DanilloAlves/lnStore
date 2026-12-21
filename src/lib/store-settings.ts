@@ -38,6 +38,8 @@ export interface ManagerSettings {
   cjDefaultKeyword: string;
   priorityCategories: string[];
   curatedOnlyMode: boolean;
+  prioritizeChinaLowCost: boolean;
+  maxSourceCostUsd: number;
   blockedKeywords: string[];
   enableBanggoodApi: boolean;
   customSupplierProducts: CustomSupplierProduct[];
@@ -91,6 +93,8 @@ export function getDefaultSettings(): ManagerSettings {
     cjDefaultKeyword: cfg.cjDefaultKeyword,
     priorityCategories: [...DEFAULT_PRIORITY_CATEGORY_IDS],
     curatedOnlyMode: false,
+    prioritizeChinaLowCost: true,
+    maxSourceCostUsd: 35,
     blockedKeywords: [],
     enableBanggoodApi: true,
     customSupplierProducts: [],
@@ -220,6 +224,11 @@ function sanitizeSettings(
       input.curatedOnlyMode !== undefined
         ? Boolean(input.curatedOnlyMode)
         : base.curatedOnlyMode,
+    prioritizeChinaLowCost:
+      input.prioritizeChinaLowCost !== undefined
+        ? Boolean(input.prioritizeChinaLowCost)
+        : base.prioritizeChinaLowCost,
+    maxSourceCostUsd: clamp(input.maxSourceCostUsd, base.maxSourceCostUsd, 0, 500),
     blockedKeywords,
     enableBanggoodApi:
       input.enableBanggoodApi !== undefined
