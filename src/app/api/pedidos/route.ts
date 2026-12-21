@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { createBanggoodOrder, isBanggoodConfigured } from "@/lib/banggood-client";
 import { createCJOrder } from "@/lib/cj-client";
 import { getServerConfig, PUBLIC_CONFIG } from "@/lib/config";
 import {
@@ -162,6 +163,10 @@ export async function POST(req: NextRequest) {
     let status: OrderRecord["status"] =
       metodoPagamento === "credit_card" ? "aguardando_cartao" : "aguardando_pix";
 
+    const allRealBanggood =
+      isBanggoodConfigured() &&
+      itens.every((item) => item.fonte === "banggood" && item.productId.startsWith("BG-"));
+
     // Para pagamento com cartão, sempre cria na CJ como pré-pedido seguro (payType 3) até confirmação
     if (allRealCJ) {
       try {
@@ -186,6 +191,25 @@ export async function POST(req: NextRequest) {
           err instanceof Error
             ? `Pedido criado na LNStore, mas a sincronização automática CJ retornou aviso: ${err.message}`
             : "Pedido criado na LNStore (sincronização CJ pendente).";
+      }
+    } else if (allRealBanggood) {
+      try {
+        const bgRes = await createBanggoodOrder({
+          orderNumber,
+          cliente,
+          products: itens.map((item) => ({
+            productId: item.productId,
+            quantity: Math.max(1, item.quantidade),
+          })),
+        });
+        cjOrderId = bgRes.banggoodOrderId;
+        cjOrderStatus = "BANGGOOD_IMPORTED";
+        cjSyncMessage = `Pedido importado automaticamente na Banggood (ID: ${bgRes.banggoodOrderId}).`;
+      } catch (err) {
+        cjSyncMessage =
+          err instanceof Error
+            ? `Pedido criado na LNStore, mas a sincronização Banggood retornou aviso: ${err.message}`
+            : "Pedido criado na LNStore (sincronização Banggood pendente).";
       }
     }
 

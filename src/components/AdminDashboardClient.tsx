@@ -50,6 +50,7 @@ interface AdminStatePayload {
   cjConfigured: boolean;
   mercadoPagoConfigured: boolean;
   banggoodConfigured: boolean;
+  api1688Configured: boolean;
   isDefaultPassword: boolean;
 }
 
@@ -113,7 +114,8 @@ export function AdminDashboardClient({
   // Simulador de lucro
   const [simCustoUsd, setSimCustoUsd] = useState("10");
 
-  // Busca integrada na CJ
+  // Busca integrada multi-fornecedor (CJ / 1688 / Banggood)
+  const [searchProvider, setSearchProvider] = useState<"cj" | "1688" | "banggood">("cj");
   const [cjQuery, setCjQuery] = useState("");
   const [cjSearching, setCjSearching] = useState(false);
   const [cjSearchError, setCjSearchError] = useState("");
@@ -426,21 +428,44 @@ export function AdminDashboardClient({
     setCjSearchError("");
     if (!cjQuery.trim()) return;
     setCjSearching(true);
+    const endpoint =
+      searchProvider === "1688"
+        ? "/api/admin/1688-search"
+        : searchProvider === "banggood"
+          ? "/api/admin/banggood-search"
+          : "/api/admin/cj-search";
     try {
-      const resp = await fetch(
-        `/api/admin/cj-search?q=${encodeURIComponent(cjQuery.trim())}`
-      );
+      const resp = await fetch(`${endpoint}?q=${encodeURIComponent(cjQuery.trim())}`);
       const json = await resp.json();
       if (!resp.ok) {
-        setCjSearchError(json.error || "Não foi possível buscar na CJ.");
+        setCjSearchError(json.error || "Não foi possível buscar neste fornecedor.");
         setCjResults([]);
         return;
       }
       setCjResults(json.produtos || []);
     } catch {
-      setCjSearchError("Erro de rede ao consultar a CJ Dropshipping.");
+      setCjSearchError("Erro de rede ao consultar o fornecedor.");
     } finally {
       setCjSearching(false);
+    }
+  };
+
+  const addApiResultToCurated = (prod: Product) => {
+    if (!form) return;
+    if (prod.fonte === "1688") {
+      const cleanId = prod.id.replace(/^1688-/i, "");
+      setForm({
+        ...form,
+        curated1688Ids: Array.from(new Set([...form.curated1688Ids, cleanId])),
+      });
+    } else if (prod.fonte === "banggood") {
+      const cleanId = prod.id.replace(/^BG-/i, "");
+      setForm({
+        ...form,
+        curatedBanggoodIds: Array.from(new Set([...form.curatedBanggoodIds, cleanId])),
+      });
+    } else {
+      addPidToCurated(prod.pid);
     }
   };
 
@@ -692,6 +717,18 @@ export function AdminDashboardClient({
                 }`}
               >
                 {data.mercadoPagoConfigured ? "Conectado" : "Sem Token"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-600">1688.com API (TMAPI)</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  data.api1688Configured
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {data.api1688Configured ? "Conectada" : "Sourcing / Manual"}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -1399,15 +1436,45 @@ export function AdminDashboardClient({
             )}
           </div>
 
-          {/* Buscador Integrado na CJ */}
+          {/* Buscador Integrado Multi-Fornecedor (CJ / 1688 / Banggood) */}
           <div className="mt-7 border-t border-slate-100 pt-6">
-            <h3 className="text-sm font-bold text-slate-900">
-              Pesquisar produtos diretamente na CJ Dropshipping
-            </h3>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Pesquise em inglês (como funciona o buscador da CJ) para ver custo em dólar, preço
-              final em reais e adicionar à sua vitrine com 1 clique.
-            </p>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Pesquisar produtos nas APIs (CJ Dropshipping • 1688.com • Banggood)
+                </h3>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  Pesquise em inglês para ver custo de fábrica, preço final em reais e adicionar à
+                  vitrine com 1 clique.
+                </p>
+              </div>
+              <div className="inline-flex rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-bold">
+                {(
+                  [
+                    { id: "cj", label: "CJ Dropshipping" },
+                    { id: "1688", label: "1688.com" },
+                    { id: "banggood", label: "Banggood" },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setSearchProvider(tab.id);
+                      setCjSearchError("");
+                      setCjResults([]);
+                    }}
+                    className={`rounded-lg px-3 py-1.5 transition cursor-pointer ${
+                      searchProvider === tab.id
+                        ? "bg-slate-900 text-white shadow-xs"
+                        : "text-slate-600 hover:text-slate-950"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
             <div className="mt-3 flex gap-2">
               <div className="relative flex-1">
@@ -1422,7 +1489,7 @@ export function AdminDashboardClient({
                       handleCJSearch(e);
                     }
                   }}
-                  placeholder="Ex.: car phone holder, portable pressure washer, led sensor light"
+                  placeholder={`Buscar em ${searchProvider === "cj" ? "CJ Dropshipping" : searchProvider === "1688" ? "1688.com" : "Banggood"} (ex.: car phone holder, led sensor light)`}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
                 />
               </div>
@@ -1435,7 +1502,7 @@ export function AdminDashboardClient({
                 {cjSearching ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  "Buscar na CJ"
+                  `Buscar (${searchProvider.toUpperCase()})`
                 )}
               </button>
             </div>
@@ -1449,7 +1516,10 @@ export function AdminDashboardClient({
             {cjResults.length > 0 && (
               <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {cjResults.map((prod) => {
-                  const alreadyAdded = form.cjCuratedPids.includes(prod.pid);
+                  const alreadyAdded =
+                    form.cjCuratedPids.includes(prod.pid) ||
+                    form.curated1688Ids.includes(prod.id.replace(/^1688-/i, "")) ||
+                    form.curatedBanggoodIds.includes(prod.id.replace(/^BG-/i, ""));
                   const estLucro = Math.max(
                     0,
                     prod.precoBrl - prod.pricing.custoTotalComImpostosBrl
@@ -1457,7 +1527,7 @@ export function AdminDashboardClient({
 
                   return (
                     <div
-                      key={prod.pid}
+                      key={prod.id}
                       className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white"
                     >
                       <img
@@ -1467,16 +1537,18 @@ export function AdminDashboardClient({
                       />
                       <div className="flex flex-1 flex-col p-3.5 text-xs">
                         <span className="font-mono text-[10px] text-slate-400">
-                          PID: {prod.pid}
+                          {prod.fonte.toUpperCase()} • ID: {prod.id}
                         </span>
                         <p className="mt-1 line-clamp-2 font-bold text-slate-900">
                           {prod.titulo}
                         </p>
                         <div className="mt-2.5 space-y-1 border-t border-slate-100 pt-2">
                           <div className="flex justify-between text-slate-500">
-                            <span>Custo CJ:</span>
+                            <span>Custo Fábrica:</span>
                             <strong className="text-slate-800">
-                              US$ {prod.precoUsd.toFixed(2)}
+                              {prod.custoMoeda === "CNY" && prod.custoOriginal
+                                ? `¥ ${prod.custoOriginal.toFixed(2)} (US$ ${prod.precoUsd.toFixed(2)})`
+                                : `US$ ${prod.precoUsd.toFixed(2)}`}
                             </strong>
                           </div>
                           <div className="flex justify-between text-slate-500">
@@ -1493,7 +1565,7 @@ export function AdminDashboardClient({
                         <button
                           type="button"
                           disabled={alreadyAdded}
-                          onClick={() => addPidToCurated(prod.pid)}
+                          onClick={() => addApiResultToCurated(prod)}
                           className={`mt-3 w-full rounded-xl py-2 text-xs font-bold transition cursor-pointer ${
                             alreadyAdded
                               ? "bg-emerald-100 text-emerald-800 cursor-default"
@@ -1595,15 +1667,26 @@ export function AdminDashboardClient({
                 6. Integração Banggood &amp; 1688.com
               </h2>
             </div>
-            <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={form.enableBanggoodApi}
-                onChange={(e) => setForm({ ...form, enableBanggoodApi: e.target.checked })}
-                className="h-4 w-4 accent-emerald-600"
-              />
-              Incluir catálogo da Banggood API (quando conectada)
-            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.enable1688Api}
+                  onChange={(e) => setForm({ ...form, enable1688Api: e.target.checked })}
+                  className="h-4 w-4 accent-emerald-600"
+                />
+                Catálogo automático 1688 API
+              </label>
+              <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.enableBanggoodApi}
+                  onChange={(e) => setForm({ ...form, enableBanggoodApi: e.target.checked })}
+                  className="h-4 w-4 accent-emerald-600"
+                />
+                Catálogo automático Banggood API
+              </label>
+            </div>
           </div>
           <p className="mt-1 text-xs text-slate-600">
             Cadastre produtos da <strong>Banggood</strong> (USD) ou da <strong>1688.com</strong>{" "}

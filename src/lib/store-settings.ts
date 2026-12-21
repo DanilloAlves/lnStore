@@ -42,6 +42,9 @@ export interface ManagerSettings {
   maxSourceCostUsd: number;
   blockedKeywords: string[];
   enableBanggoodApi: boolean;
+  enable1688Api: boolean;
+  curatedBanggoodIds: string[];
+  curated1688Ids: string[];
   customSupplierProducts: CustomSupplierProduct[];
   creditCardEnabled: boolean;
   maxInstallments: number;
@@ -97,6 +100,9 @@ export function getDefaultSettings(): ManagerSettings {
     maxSourceCostUsd: 35,
     blockedKeywords: [],
     enableBanggoodApi: true,
+    enable1688Api: true,
+    curatedBanggoodIds: [],
+    curated1688Ids: [],
     customSupplierProducts: [],
     creditCardEnabled: true,
     maxInstallments: 12,
@@ -212,6 +218,15 @@ function sanitizeSettings(
     .filter((item) => item.titulo.length >= 2)
     .slice(0, 80);
 
+  const sanitizeIdList = (raw: unknown, fallback: string[]) =>
+    Array.from(
+      new Set(
+        (Array.isArray(raw) ? raw : fallback)
+          .map((id) => String(id || "").trim())
+          .filter((id) => id.length > 0 && id.length <= 60)
+      )
+    ).slice(0, 60);
+
   return {
     cjCuratedPids,
     cjCuratedOverrides,
@@ -234,6 +249,12 @@ function sanitizeSettings(
       input.enableBanggoodApi !== undefined
         ? Boolean(input.enableBanggoodApi)
         : base.enableBanggoodApi,
+    enable1688Api:
+      input.enable1688Api !== undefined
+        ? Boolean(input.enable1688Api)
+        : base.enable1688Api,
+    curatedBanggoodIds: sanitizeIdList(input.curatedBanggoodIds, base.curatedBanggoodIds),
+    curated1688Ids: sanitizeIdList(input.curated1688Ids, base.curated1688Ids),
     customSupplierProducts,
     creditCardEnabled:
       input.creditCardEnabled !== undefined

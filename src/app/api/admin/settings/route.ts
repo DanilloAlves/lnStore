@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { is1688Configured } from "@/lib/1688-client";
 import { getAdminPasswordConfig, isAdminAuthenticated } from "@/lib/admin-auth";
 import { isBanggoodConfigured } from "@/lib/banggood-client";
 import { getServerConfig } from "@/lib/config";
@@ -33,6 +34,7 @@ export async function GET(req: NextRequest) {
     cjConfigured: serverCfg.cjConfigured,
     mercadoPagoConfigured: isMercadoPagoConfigured(),
     banggoodConfigured: isBanggoodConfigured(),
+    api1688Configured: is1688Configured(),
     isDefaultPassword,
   });
 }
