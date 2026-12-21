@@ -40,16 +40,16 @@ export async function getUnifiedCatalog(params: {
   page?: number;
   size?: number;
 }): Promise<UnifiedCatalogResult> {
-  const { runtime, keyword, page = 1, size = 18 } = params;
+  const { runtime, keyword, page = 1, size = 24 } = params;
   const cfg = getServerConfig();
 
-  const customProducts = buildCustomSupplierProducts(runtime);
+  const customProducts = page === 1 ? buildCustomSupplierProducts(runtime) : [];
   const combined: Product[] = [];
   const seenIds = new Set<string>();
   const fontesAtivas = new Set<CatalogSource>();
   const avisos: string[] = [];
 
-  // 1. Produtos customizados no /admin (Shopee / AliExpress / Banggood / 1688)
+  // 1. Produtos customizados no /admin (apenas na página 1)
   for (const prod of customProducts) {
     if (!seenIds.has(prod.id)) {
       seenIds.add(prod.id);
@@ -59,6 +59,7 @@ export async function getUnifiedCatalog(params: {
   }
 
   // 2. Busca paralela em todas as APIs configuradas e ativas
+  const perSourceSize = Math.min(36, Math.max(16, size));
   const apiTasks: Array<Promise<{ source: CatalogSource; items: Product[]; error?: string }>> = [];
 
   if (isShopeeConfigured() && runtime.settings.enableShopeeApi) {
@@ -66,7 +67,8 @@ export async function getUnifiedCatalog(params: {
       searchShopeeProducts({
         keyword: keyword || undefined,
         page,
-        size: 12,
+        size: perSourceSize,
+        ignoreCurated: page > 1,
         runtime,
       })
         .then((items) => ({ source: "shopee" as const, items }))
@@ -86,7 +88,8 @@ export async function getUnifiedCatalog(params: {
       searchAliExpressProducts({
         keyword: keyword || undefined,
         page,
-        size: 12,
+        size: perSourceSize,
+        ignoreCurated: page > 1,
         runtime,
       })
         .then((items) => ({ source: "aliexpress" as const, items }))
@@ -106,7 +109,8 @@ export async function getUnifiedCatalog(params: {
       search1688Products({
         keyword: keyword || undefined,
         page,
-        size: 10,
+        size: perSourceSize,
+        ignoreCurated: page > 1,
         runtime,
       })
         .then((items) => ({ source: "1688" as const, items }))
@@ -126,7 +130,8 @@ export async function getUnifiedCatalog(params: {
       searchCJProducts({
         keyword: keyword || undefined,
         page,
-        size: 12,
+        size: perSourceSize,
+        ignoreCurated: page > 1,
         runtime,
       })
         .then((items) => ({
@@ -149,7 +154,8 @@ export async function getUnifiedCatalog(params: {
       searchBanggoodProducts({
         keyword: keyword || undefined,
         page,
-        size: 10,
+        size: perSourceSize,
+        ignoreCurated: page > 1,
         runtime,
       })
         .then((items) => ({ source: "banggood" as const, items }))

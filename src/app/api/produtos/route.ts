@@ -55,7 +55,7 @@ export async function GET(req: NextRequest) {
   const categoria = searchParams.get("categoria")?.trim() || "Todas";
   const sort = searchParams.get("sort")?.trim() || "destaques";
   const page = Math.max(1, Number(searchParams.get("page") || 1));
-  const size = Math.min(40, Math.max(1, Number(searchParams.get("size") || 16)));
+  const size = Math.min(48, Math.max(1, Number(searchParams.get("size") || 24)));
 
   const cfg = getServerConfig();
   const runtime = await getEffectiveStoreRuntime();

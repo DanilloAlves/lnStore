@@ -57,15 +57,29 @@ export function StorefrontClient({
   const [selectedCategory, setSelectedCategory] = useState("Todas");
   const [sortBy, setSortBy] = useState("destaques");
   const [loading, setLoading] = useState(false);
+  const [page, setPage] = useState(1);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(
+    initialCjConfigurada || initialFontesAtivas.some((f) => f !== "demo")
+  );
+
+  const hasLiveApi =
+    initialCjConfigurada || initialFontesAtivas.some((f) => f !== "demo");
 
   const categorias = useMemo(() => {
-    const unique = Array.from(new Set(initialProducts.map((p) => p.categoria)));
+    const unique = Array.from(new Set(products.map((p) => p.categoria)));
     return ["Todas", ...unique];
-  }, [initialProducts]);
+  }, [products]);
 
-  // Se CJ estiver ativa, busca dinamicamente na API quando o usuário digitar um termo
+  // Se houver API real ativa, busca dinamicamente quando alterar busca/filtro/ordenação
   useEffect(() => {
-    if (!initialCjConfigurada) return;
+    if (!hasLiveApi) return;
+    const isInitialDefault =
+      searchTerm.trim() === "" &&
+      selectedCategory === "Todas" &&
+      sortBy === "destaques";
+    if (isInitialDefault && page === 1) return;
+
     const timer = setTimeout(async () => {
       setLoading(true);
       try {
@@ -73,10 +87,15 @@ export function StorefrontClient({
         if (searchTerm.trim()) params.set("q", searchTerm.trim());
         if (selectedCategory !== "Todas") params.set("categoria", selectedCategory);
         params.set("sort", sortBy);
+        params.set("page", "1");
+        params.set("size", "24");
         const resp = await fetch(`/api/produtos?${params.toString()}`);
         if (resp.ok) {
           const data = await resp.json();
-          setProducts(data.produtos || []);
+          const fetched: Product[] = data.produtos || [];
+          setProducts(fetched);
+          setPage(1);
+          setHasMore(fetched.length >= 12);
           setFonte(data.fonte || "demo");
           setAviso(data.aviso);
         }
@@ -85,10 +104,43 @@ export function StorefrontClient({
       }
     }, 350);
     return () => clearTimeout(timer);
-  }, [searchTerm, selectedCategory, sortBy, initialCjConfigurada]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchTerm, selectedCategory, sortBy, hasLiveApi]);
+
+  const handleLoadMore = async () => {
+    if (!hasLiveApi || loadingMore) return;
+    const nextPage = page + 1;
+    setLoadingMore(true);
+    try {
+      const params = new URLSearchParams();
+      if (searchTerm.trim()) params.set("q", searchTerm.trim());
+      if (selectedCategory !== "Todas") params.set("categoria", selectedCategory);
+      params.set("sort", sortBy);
+      params.set("page", String(nextPage));
+      params.set("size", "24");
+      const resp = await fetch(`/api/produtos?${params.toString()}`);
+      if (resp.ok) {
+        const data = await resp.json();
+        const incoming: Product[] = data.produtos || [];
+        let addedCount = 0;
+        setProducts((prev) => {
+          const existingIds = new Set(prev.map((p) => p.id));
+          const fresh = incoming.filter((p) => !existingIds.has(p.id));
+          addedCount = fresh.length;
+          return [...prev, ...fresh];
+        });
+        setPage(nextPage);
+        if (incoming.length === 0 || addedCount === 0) {
+          setHasMore(false);
+        }
+      }
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   const displayedProducts = useMemo(() => {
-    if (initialCjConfigurada) return products;
+    if (hasLiveApi) return products;
 
     let list = [...initialProducts];
     if (selectedCategory !== "Todas") {
@@ -112,7 +164,7 @@ export function StorefrontClient({
       list.sort((a, b) => b.avaliacao - a.avaliacao);
     }
     return list;
-  }, [initialProducts, products, selectedCategory, searchTerm, sortBy, initialCjConfigurada]);
+  }, [initialProducts, products, selectedCategory, searchTerm, sortBy, hasLiveApi]);
 
   const handleQuickAdd = (product: Product) => {
     const defaultVar = product.variantes[0];
@@ -434,6 +486,35 @@ export function StorefrontClient({
                 </article>
               );
             })}
+          </div>
+        )}
+
+        {/* Paginação: Carregar mais produtos */}
+        {hasLiveApi && displayedProducts.length > 0 && (
+          <div className="mt-10 flex flex-col items-center gap-2">
+            <p className="text-xs text-slate-500">
+              Exibindo <strong>{displayedProducts.length}</strong> produtos na vitrine
+            </p>
+            {hasMore && (
+              <button
+                type="button"
+                onClick={handleLoadMore}
+                disabled={loadingMore}
+                className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-900 shadow-xs transition hover:border-slate-900 hover:bg-slate-900 hover:text-white disabled:opacity-60 cursor-pointer"
+              >
+                {loadingMore ? (
+                  <>
+                    <RefreshCw className="h-4 w-4 animate-spin" />
+                    Carregando mais produtos...
+                  </>
+                ) : (
+                  <>
+                    Carregar Mais Produtos
+                    <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </button>
+            )}
           </div>
         )}
       </section>
