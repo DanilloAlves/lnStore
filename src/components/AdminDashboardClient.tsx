@@ -1799,23 +1799,23 @@ export function AdminDashboardClient({
 
           {/* Sub-bloco A: Sourcing 1688 via CJ */}
           <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5">
-            <h3 className="flex items-center gap-2 text-sm font-bold text-slate-950">
-              <Link2 className="h-4 w-4 text-emerald-700" />
-              Enviar link da 1688.com ou Banggood para Sourcing na CJ Dropshipping
-            </h3>
-            <p className="mt-1 text-xs text-slate-600">
-              Como a 1688.com vende apenas dentro da China, a CJ compra direto do fornecedor do
-              link abaixo, confere o produto no armazém e gera um PID oficial com envio rastreado ao
-              Brasil.
-            </p>
-            <div className="mt-3 grid gap-2.5 md:grid-cols-12">
-              <input
-                type="url"
-                value={sourcingUrl}
-                onChange={(e) => setSourcingUrl(e.target.value)}
-                placeholder="Cole o link (https://detail.1688.com/offer/... ou banggood.com/...)"
-                className="md:col-span-6 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs focus:border-emerald-500 focus:outline-none"
-              />
+              <h3 className="flex items-center gap-2 text-sm font-bold text-slate-950">
+                <Link2 className="h-4 w-4 text-emerald-700" />
+                Enviar link do Alibaba / 1688.com ou Banggood para Sourcing na CJ Dropshipping
+              </h3>
+              <p className="mt-1 text-xs text-slate-600">
+                Cole apenas o link do produto no Alibaba, 1688.com ou Banggood (não precisa
+                informar custo em Yuan). A CJ encontra a fábrica na China, faz o orçamento e gera
+                um PID oficial com envio rastreado para o Brasil.
+              </p>
+              <div className="mt-3 grid gap-2.5 md:grid-cols-12">
+                <input
+                  type="url"
+                  value={sourcingUrl}
+                  onChange={(e) => setSourcingUrl(e.target.value)}
+                  placeholder="Cole o link (alibaba.com/product-detail/..., detail.1688.com/... ou banggood.com/...)"
+                  className="md:col-span-6 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs focus:border-emerald-500 focus:outline-none"
+                />
               <input
                 type="text"
                 value={sourcingName}
@@ -1876,11 +1876,9 @@ export function AdminDashboardClient({
                             : "banggood";
                     setNewSupplierSource(src);
                     setNewSupplierCurrency(
-                      src === "shopee" || src === "aliexpress"
+                      src === "shopee" || src === "aliexpress" || src === "1688"
                         ? "BRL"
-                        : src === "1688"
-                          ? "CNY"
-                          : "USD"
+                        : "USD"
                     );
                     setNewSupplierAffiliate(src === "shopee" || src === "aliexpress");
                   }}
@@ -1888,7 +1886,7 @@ export function AdminDashboardClient({
                 >
                   <option value="shopee">Shopee Brasil</option>
                   <option value="aliexpress">AliExpress</option>
-                  <option value="1688">1688.com</option>
+                  <option value="1688">1688.com / Alibaba</option>
                   <option value="banggood">Banggood</option>
                 </select>
               </div>
