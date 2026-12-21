@@ -18,7 +18,14 @@ Projeto de loja virtual moderna construída em **Next.js (App Router) + TypeScri
   - Formulário validado com **validação real de CPF** e preenchimento automático de endereço via **ViaCEP**.
   - Gerador oficial de **Pix Copia e Cola (BR Code EMVCo + CRC16-CCITT)** e **QR Code** dinâmico com valor exato e identificador do pedido.
   - Botão de confirmação no WhatsApp com mensagem completa do pedido, endereço e CPF.
-- **Painel do Gestor (`/admin`) com Dólar Automático**:
+- **Pagamentos (Pix + Cartão de Crédito parcelado via Mercado Pago)**:
+  - **Pix Direto**: QR Code EMVCo + Copia e Cola com opção de desconto configurável no `/admin` e confirmação pelo WhatsApp.
+  - **Cartão de Crédito (Mercado Pago Checkout Pro)**: parcelamento em até 12x (`MERCADO_PAGO_ACCESS_TOKEN`), redirecionamento criptografado, página de retorno (`/checkout/retorno`) e webhook oficial (`/api/webhooks/mercadopago`).
+- **Multi-Fornecedor (CJ Dropshipping + Banggood + 1688.com)**:
+  - Conector nativo da **CJ Dropshipping API v2.0** + filtro permanente anti-conteúdo adulto/sexshop + priorização por categorias.
+  - **Sourcing 1688.com via CJ Dropshipping** (`/api/admin/sourcing-1688`): envie links da 1688.com direto do `/admin` para a CJ comprar na China e enviar ao Brasil.
+  - **Conector Banggood API** (`BANGGOOD_APP_ID` / `BANGGOOD_APP_SECRET` ou `BANGGOOD_API_KEY`) + cadastro direto de produtos **Banggood (USD)** e **1688.com (CNY Yuan ¥)** no `/admin` com câmbio automático `USD-BRL` e `CNY-BRL`.
+- **Painel do Gestor (`/admin`) com Dólar e Yuan Automáticos**:
   - Protegido por senha (`ADMIN_PASSWORD`, padrão inicial `lnstore123`).
   - Busca automática da cotação USD → BRL da internet (AwesomeAPI + fallback Open ER-API) com spread cambial configurável.
   - Edição em tempo real de margem de lucro, frete médio USD, ICMS, frete grátis, modo de envio de pedidos para a CJ (`3` pré-pedido seguro ou `2` débito automático), PIDs curados e títulos/categorias em português.

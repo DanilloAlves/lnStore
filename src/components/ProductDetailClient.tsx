@@ -9,6 +9,7 @@ import {
   Check,
   ChevronDown,
   ChevronUp,
+  CreditCard,
   MessageCircle,
   ShieldCheck,
   ShoppingCart,
@@ -17,14 +18,23 @@ import {
   Zap,
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
-import type { FreightOption, Product, ProductVariant } from "@/lib/types";
+import type {
+  FreightOption,
+  Product,
+  ProductVariant,
+  PublicPaymentOptions,
+} from "@/lib/types";
 import { criarLinkWhatsApp, formatarBRL, formatarCEP, validarCEP } from "@/lib/validators";
 
 interface ProductDetailClientProps {
   product: Product;
+  paymentOptions: PublicPaymentOptions;
 }
 
-export function ProductDetailClient({ product }: ProductDetailClientProps) {
+export function ProductDetailClient({
+  product,
+  paymentOptions,
+}: ProductDetailClientProps) {
   const router = useRouter();
   const { addItem } = useCart();
 
@@ -206,8 +216,14 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
               </div>
               <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-emerald-700">
                 <ShieldCheck className="h-4 w-4 shrink-0" />
-                Preço final no Pix com impostos de importação inclusos • Prazo: {product.prazoEntrega}
+                No Pix{paymentOptions.pixDiscountPercent > 0 ? ` com ${paymentOptions.pixDiscountPercent}% OFF` : ""} • Impostos inclusos • Prazo: {product.prazoEntrega}
               </p>
+              {paymentOptions.creditCardEnabled && (
+                <p className="mt-1 flex items-center gap-1.5 text-xs font-medium text-slate-600">
+                  <CreditCard className="h-4 w-4 shrink-0 text-sky-600" />
+                  Ou em até <strong>{paymentOptions.maxInstallments}x de {formatarBRL(selectedVariant.precoBrl / paymentOptions.maxInstallments)}</strong> no cartão de crédito (Mercado Pago)
+                </p>
+              )}
 
               {/* Composição transparente do preço (Calculadora Brasil) */}
               <button
@@ -303,7 +319,7 @@ export function ProductDetailClient({ product }: ProductDetailClientProps) {
                 className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 cursor-pointer"
               >
                 <Zap className="h-4 w-4" />
-                Comprar Agora com Pix
+                Comprar Agora (Pix ou Cartão)
               </button>
             </div>
 

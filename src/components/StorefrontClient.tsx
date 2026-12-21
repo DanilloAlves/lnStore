@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   CheckCircle2,
+  CreditCard,
   PackageCheck,
   Search,
   ShieldCheck,
@@ -17,21 +18,32 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
-import type { CatalogSource, Product } from "@/lib/types";
+import type { CatalogSource, Product, PublicPaymentOptions } from "@/lib/types";
 import { formatarBRL } from "@/lib/validators";
 
 interface StorefrontClientProps {
   initialProducts: Product[];
   initialFonte: CatalogSource;
+  initialFontesAtivas?: CatalogSource[];
   initialCjConfigurada: boolean;
   initialAviso?: string;
+  paymentOptions: PublicPaymentOptions;
 }
+
+const SOURCE_LABELS: Record<CatalogSource, string> = {
+  cj: "CJ Dropshipping",
+  banggood: "Banggood",
+  "1688": "1688.com",
+  demo: "Catálogo Curado • Modo Demo",
+};
 
 export function StorefrontClient({
   initialProducts,
   initialFonte,
+  initialFontesAtivas = [],
   initialCjConfigurada,
   initialAviso,
+  paymentOptions,
 }: StorefrontClientProps) {
   const { addItem } = useCart();
 
@@ -175,9 +187,9 @@ export function StorefrontClient({
                 </div>
                 <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur">
                   <QrCode className="h-6 w-6 text-emerald-400" />
-                  <p className="mt-3 text-sm font-bold">Pix Instantâneo</p>
+                  <p className="mt-3 text-sm font-bold">Pix ou Cartão até {paymentOptions.maxInstallments}x</p>
                   <p className="mt-1 text-xs text-slate-300">
-                    QR Code gerado na hora com confirmação pelo WhatsApp.
+                    QR Code Pix na hora ou cartão parcelado via Mercado Pago.
                   </p>
                 </div>
                 <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur">
@@ -206,22 +218,23 @@ export function StorefrontClient({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
-                fonte === "cj"
-                  ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
-                  : "bg-slate-200/80 text-slate-700"
-              }`}
-            >
+            {(initialFontesAtivas.length > 0 ? initialFontesAtivas : [fonte]).map((src) => (
               <span
-                className={`h-2 w-2 rounded-full ${
-                  fonte === "cj" ? "bg-emerald-500" : "bg-amber-500"
+                key={src}
+                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+                  src !== "demo"
+                    ? "bg-emerald-100 text-emerald-800 border border-emerald-200"
+                    : "bg-slate-200/80 text-slate-700"
                 }`}
-              />
-              {fonte === "cj"
-                ? "Sincronizado com CJ Dropshipping"
-                : "Catálogo Curado • Modo Demo Local"}
-            </span>
+              >
+                <span
+                  className={`h-2 w-2 rounded-full ${
+                    src !== "demo" ? "bg-emerald-500" : "bg-amber-500"
+                  }`}
+                />
+                {src !== "demo" ? `Integrado: ${SOURCE_LABELS[src]}` : SOURCE_LABELS[src]}
+              </span>
+            ))}
           </div>
         </div>
 
@@ -375,8 +388,15 @@ export function StorefrontClient({
                         </span>
                       </div>
                       <p className="mt-1 text-[11px] font-medium text-emerald-700">
-                        No Pix • Impostos inclusos • {product.prazoEntrega}
+                        No Pix{paymentOptions.pixDiscountPercent > 0 ? ` (${paymentOptions.pixDiscountPercent}% OFF)` : ""} • Impostos inclusos
                       </p>
+                      {paymentOptions.creditCardEnabled && (
+                        <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
+                          <CreditCard className="h-3 w-3 shrink-0 text-sky-600" />
+                          ou até {paymentOptions.maxInstallments}x de{" "}
+                          {formatarBRL(product.precoBrl / paymentOptions.maxInstallments)} no cartão
+                        </p>
+                      )}
                     </div>
 
                     <div className="mt-4 grid grid-cols-2 gap-2">

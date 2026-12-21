@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getAdminPasswordConfig, isAdminAuthenticated } from "@/lib/admin-auth";
+import { isBanggoodConfigured } from "@/lib/banggood-client";
 import { getServerConfig } from "@/lib/config";
+import { isMercadoPagoConfigured } from "@/lib/mercadopago";
 import {
   getEffectiveStoreRuntime,
   saveManagerSettings,
@@ -29,6 +31,8 @@ export async function GET(req: NextRequest) {
     storageBackend: runtime.storageBackend,
     isVercelWithoutPersistentStorage: runtime.isVercelWithoutPersistentStorage,
     cjConfigured: serverCfg.cjConfigured,
+    mercadoPagoConfigured: isMercadoPagoConfigured(),
+    banggoodConfigured: isBanggoodConfigured(),
     isDefaultPassword,
   });
 }

@@ -10,10 +10,13 @@ import {
   Calculator,
   CheckCircle2,
   Cloud,
+  CreditCard,
   DollarSign,
   ExternalLink,
+  Globe,
   HardDrive,
   Layers,
+  Link2,
   Loader2,
   Lock,
   LogOut,
@@ -22,6 +25,7 @@ import {
   RefreshCw,
   Save,
   Search,
+  Send,
   Settings2,
   ShieldCheck,
   Trash2,
@@ -30,7 +34,11 @@ import {
 } from "lucide-react";
 import { PRIORITY_CATEGORY_PRESETS } from "@/lib/content-filter";
 import type { LiveExchangeRate } from "@/lib/exchange-rate";
-import type { ManagerSettings, StorageBackend } from "@/lib/store-settings";
+import type {
+  CustomSupplierProduct,
+  ManagerSettings,
+  StorageBackend,
+} from "@/lib/store-settings";
 import type { Product } from "@/lib/types";
 import { formatarBRL } from "@/lib/validators";
 
@@ -40,6 +48,8 @@ interface AdminStatePayload {
   storageBackend: StorageBackend;
   isVercelWithoutPersistentStorage: boolean;
   cjConfigured: boolean;
+  mercadoPagoConfigured: boolean;
+  banggoodConfigured: boolean;
   isDefaultPassword: boolean;
 }
 
@@ -108,6 +118,23 @@ export function AdminDashboardClient({
   const [cjSearching, setCjSearching] = useState(false);
   const [cjSearchError, setCjSearchError] = useState("");
   const [cjResults, setCjResults] = useState<Product[]>([]);
+
+  // Sourcing 1688.com / Banggood via CJ
+  const [sourcingUrl, setSourcingUrl] = useState("");
+  const [sourcingName, setSourcingName] = useState("");
+  const [sourcingSending, setSourcingSending] = useState(false);
+  const [sourcingFeedback, setSourcingFeedback] = useState("");
+  const [sourcingError, setSourcingError] = useState("");
+
+  // Cadastro rápido Banggood / 1688.com na vitrine
+  const [newSupplierSource, setNewSupplierSource] = useState<"banggood" | "1688">("banggood");
+  const [newSupplierTitle, setNewSupplierTitle] = useState("");
+  const [newSupplierCategory, setNewSupplierCategory] = useState("Automotivo");
+  const [newSupplierCurrency, setNewSupplierCurrency] = useState<"USD" | "CNY">("USD");
+  const [newSupplierCost, setNewSupplierCost] = useState("12");
+  const [newSupplierImage, setNewSupplierImage] = useState("");
+  const [newSupplierUrl, setNewSupplierUrl] = useState("");
+  const [newSupplierDesc, setNewSupplierDesc] = useState("");
 
   const loadSettings = async (refreshRate = false) => {
     if (refreshRate) setRefreshingRate(true);
@@ -312,6 +339,86 @@ export function AdminDashboardClient({
       ...form,
       blockedKeywords: form.blockedKeywords.filter((w) => w !== word),
     });
+  };
+
+  const handleAddCustomSupplierProduct = () => {
+    if (!form) return;
+    const titulo = newSupplierTitle.trim();
+    const custo = Number(newSupplierCost.replace(",", "."));
+    if (titulo.length < 3 || !Number.isFinite(custo) || custo <= 0) {
+      setErrorMessage("Informe título e custo válidos para adicionar o produto Banggood / 1688.");
+      return;
+    }
+
+    const prefix = newSupplierSource === "1688" ? "1688" : "BG";
+    const id = `${prefix.toLowerCase()}-${Date.now().toString(36)}`;
+    const novo: CustomSupplierProduct = {
+      id,
+      fonte: newSupplierSource,
+      sku: `${prefix}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
+      titulo,
+      categoria: newSupplierCategory.trim() || "Automotivo",
+      descricao:
+        newSupplierDesc.trim() ||
+        `Produto selecionado via ${newSupplierSource === "1688" ? "1688.com" : "Banggood"} com rastreio completo e impostos inclusos.`,
+      imagem: newSupplierImage.trim() || "/images/products/suporte-magnetico.jpg",
+      fornecedorUrl: newSupplierUrl.trim(),
+      custoMoeda: newSupplierCurrency,
+      custoOriginal: custo,
+      prazoEntrega: "15 a 28 dias corridos",
+      ativo: true,
+    };
+
+    setForm({
+      ...form,
+      customSupplierProducts: [novo, ...form.customSupplierProducts],
+    });
+    setNewSupplierTitle("");
+    setNewSupplierImage("");
+    setNewSupplierUrl("");
+    setNewSupplierDesc("");
+    setErrorMessage("");
+  };
+
+  const removeCustomSupplierProduct = (id: string) => {
+    if (!form) return;
+    setForm({
+      ...form,
+      customSupplierProducts: form.customSupplierProducts.filter((p) => p.id !== id),
+    });
+  };
+
+  const handleRequestSourcing1688 = async () => {
+    setSourcingFeedback("");
+    setSourcingError("");
+    if (!sourcingUrl.trim().startsWith("http") || sourcingName.trim().length < 3) {
+      setSourcingError("Informe o link completo (https://...) e o nome do produto.");
+      return;
+    }
+
+    setSourcingSending(true);
+    try {
+      const resp = await fetch("/api/admin/sourcing-1688", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sourceUrl: sourcingUrl.trim(),
+          productName: sourcingName.trim(),
+        }),
+      });
+      const json = await resp.json();
+      if (!resp.ok) {
+        setSourcingError(json.error || "Falha ao solicitar sourcing.");
+        return;
+      }
+      setSourcingFeedback(json.mensagem || "Solicitação enviada para a CJ Dropshipping!");
+      setSourcingUrl("");
+      setSourcingName("");
+    } catch {
+      setSourcingError("Erro de rede ao solicitar sourcing na CJ.");
+    } finally {
+      setSourcingSending(false);
+    }
   };
 
   const handleCJSearch = async (e: React.FormEvent) => {
@@ -547,12 +654,12 @@ export function AdminDashboardClient({
             </span>
           </div>
           <p className="mt-1.5 text-[11px] text-slate-500">
-            Fonte:{" "}
+            Yuan (1688): <strong className="text-slate-700">R$ {data.exchangeRate.cotacaoCnyEfetiva.toFixed(2).replace(".", ",")}</strong> • Fonte:{" "}
             <strong className="text-slate-700">
               {data.exchangeRate.fonte === "awesomeapi"
-                ? "AwesomeAPI (USD-BRL ao vivo)"
+                ? "AwesomeAPI (ao vivo)"
                 : data.exchangeRate.fonte === "er-api"
-                  ? "Open ER-API (USD-BRL ao vivo)"
+                  ? "Open ER-API"
                   : "Manual"}
             </strong>
           </p>
@@ -560,23 +667,46 @@ export function AdminDashboardClient({
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
           <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Conexão CJ Dropshipping
+            Integrações Conectadas
           </span>
-          <div className="mt-2 flex items-center gap-2">
-            <span
-              className={`h-2.5 w-2.5 rounded-full ${
-                data.cjConfigured ? "bg-emerald-500" : "bg-amber-500"
-              }`}
-            />
-            <span className="text-base font-extrabold text-slate-950">
-              {data.cjConfigured ? "API Conectada" : "Modo Demo Local"}
-            </span>
+          <div className="mt-2.5 space-y-1.5 text-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-slate-600">CJ Dropshipping (API + Sourcing 1688)</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  data.cjConfigured
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-amber-100 text-amber-800"
+                }`}
+              >
+                {data.cjConfigured ? "Ativa" : "Demo"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-600">Mercado Pago (Cartão)</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  data.mercadoPagoConfigured
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {data.mercadoPagoConfigured ? "Conectado" : "Sem Token"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-600">Banggood API</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  data.banggoodConfigured
+                    ? "bg-emerald-100 text-emerald-800"
+                    : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {data.banggoodConfigured ? "Conectada" : "Cadastro Manual"}
+              </span>
+            </div>
           </div>
-          <p className="mt-1.5 text-[11px] text-slate-500">
-            {data.cjConfigured
-              ? "CJ_API_KEY ativa no servidor. Buscas, frete e pedidos reais liberados."
-              : "Cadastre CJ_API_KEY nas Environment Variables da Vercel para ativar."}
-          </p>
         </div>
 
         <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
@@ -1332,6 +1462,351 @@ export function AdminDashboardClient({
                     </div>
                   );
                 })}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* BLOCO 5: PAGAMENTOS — MERCADO PAGO CARTÃO DE CRÉDITO & PIX */}
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2.5">
+              <CreditCard className="h-5 w-5 text-sky-600" />
+              <h2 className="text-lg font-extrabold text-slate-950">
+                5. Pagamentos: Cartão de Crédito (Mercado Pago) &amp; Desconto Pix
+              </h2>
+            </div>
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+                data.mercadoPagoConfigured
+                  ? "bg-emerald-100 text-emerald-800"
+                  : "bg-amber-100 text-amber-800"
+              }`}
+            >
+              {data.mercadoPagoConfigured
+                ? "Mercado Pago Conectado"
+                : "Falta MERCADO_PAGO_ACCESS_TOKEN na Vercel"}
+            </span>
+          </div>
+
+          <div className="mt-5 grid gap-4 md:grid-cols-3">
+            <label className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-4 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.creditCardEnabled}
+                onChange={(e) => setForm({ ...form, creditCardEnabled: e.target.checked })}
+                className="h-4 w-4 accent-sky-600"
+              />
+              <div>
+                <p className="text-sm font-bold text-slate-950">Aceitar Cartão de Crédito</p>
+                <p className="text-xs text-slate-500">Checkout Pro oficial do Mercado Pago</p>
+              </div>
+            </label>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Máximo de Parcelas no Cartão
+              </label>
+              <select
+                value={form.maxInstallments}
+                onChange={(e) => setForm({ ...form, maxInstallments: Number(e.target.value) })}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold focus:border-sky-500 focus:bg-white focus:outline-none"
+              >
+                {[1, 2, 3, 4, 6, 8, 10, 12].map((n) => (
+                  <option key={n} value={n}>
+                    Até {n}x no cartão
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                Desconto extra pagando no Pix (%)
+              </label>
+              <input
+                type="number"
+                step="1"
+                min="0"
+                max="25"
+                value={form.pixDiscountPercent}
+                onChange={(e) =>
+                  setForm({ ...form, pixDiscountPercent: Number(e.target.value) })
+                }
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-semibold focus:border-emerald-500 focus:bg-white focus:outline-none"
+              />
+              <p className="mt-1 text-[11px] text-slate-500">
+                Ex.: 5% para incentivar Pix sem taxa de cartão (0 = preço igual).
+              </p>
+            </div>
+          </div>
+        </section>
+
+        {/* BLOCO 6: MULTI-FORNECEDOR BANGGOOD & 1688.COM */}
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2.5">
+              <Globe className="h-5 w-5 text-emerald-600" />
+              <h2 className="text-lg font-extrabold text-slate-950">
+                6. Integração Banggood &amp; 1688.com
+              </h2>
+            </div>
+            <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.enableBanggoodApi}
+                onChange={(e) => setForm({ ...form, enableBanggoodApi: e.target.checked })}
+                className="h-4 w-4 accent-emerald-600"
+              />
+              Incluir catálogo da Banggood API (quando conectada)
+            </label>
+          </div>
+          <p className="mt-1 text-xs text-slate-600">
+            Cadastre produtos da <strong>Banggood</strong> (USD) ou da <strong>1688.com</strong>{" "}
+            (Yuan ¥ CNY) diretamente na sua vitrine com conversão de câmbio e impostos automáticos,
+            ou envie um link da 1688.com para a equipe de <strong>Sourcing da CJ Dropshipping</strong>{" "}
+            comprar na China e enviar ao Brasil.
+          </p>
+
+          {/* Sub-bloco A: Sourcing 1688 via CJ */}
+          <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5">
+            <h3 className="flex items-center gap-2 text-sm font-bold text-slate-950">
+              <Link2 className="h-4 w-4 text-emerald-700" />
+              Enviar link da 1688.com ou Banggood para Sourcing na CJ Dropshipping
+            </h3>
+            <p className="mt-1 text-xs text-slate-600">
+              Como a 1688.com vende apenas dentro da China, a CJ compra direto do fornecedor do
+              link abaixo, confere o produto no armazém e gera um PID oficial com envio rastreado ao
+              Brasil.
+            </p>
+            <div className="mt-3 grid gap-2.5 md:grid-cols-12">
+              <input
+                type="url"
+                value={sourcingUrl}
+                onChange={(e) => setSourcingUrl(e.target.value)}
+                placeholder="Cole o link (https://detail.1688.com/offer/... ou banggood.com/...)"
+                className="md:col-span-6 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs focus:border-emerald-500 focus:outline-none"
+              />
+              <input
+                type="text"
+                value={sourcingName}
+                onChange={(e) => setSourcingName(e.target.value)}
+                placeholder="Nome do produto (ex.: Mini Aspirador Automotivo)"
+                className="md:col-span-4 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs focus:border-emerald-500 focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={handleRequestSourcing1688}
+                disabled={sourcingSending}
+                className="md:col-span-2 inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-600 disabled:opacity-60 cursor-pointer"
+              >
+                {sourcingSending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <>
+                    <Send className="h-3.5 w-3.5" />
+                    Solicitar
+                  </>
+                )}
+              </button>
+            </div>
+            {sourcingFeedback && (
+              <p className="mt-2.5 text-xs font-semibold text-emerald-800">{sourcingFeedback}</p>
+            )}
+            {sourcingError && (
+              <p className="mt-2.5 text-xs font-semibold text-rose-700">{sourcingError}</p>
+            )}
+          </div>
+
+          {/* Sub-bloco B: Cadastro direto Banggood / 1688 na vitrine */}
+          <div className="mt-6 border-t border-slate-100 pt-5">
+            <h3 className="text-sm font-bold text-slate-950">
+              Publicar Produto Banggood ou 1688.com direto na Vitrine
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Informe o custo na moeda original (Dólar ou Yuan ¥ da 1688) que o site calcula
+              automaticamente câmbio, impostos e sua margem de lucro.
+            </p>
+
+            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  Fornecedor
+                </label>
+                <select
+                  value={newSupplierSource}
+                  onChange={(e) => {
+                    const src = e.target.value === "1688" ? "1688" : "banggood";
+                    setNewSupplierSource(src);
+                    setNewSupplierCurrency(src === "1688" ? "CNY" : "USD");
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold"
+                >
+                  <option value="banggood">Banggood</option>
+                  <option value="1688">1688.com</option>
+                </select>
+              </div>
+
+              <div className="lg:col-span-2">
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  Título em Português *
+                </label>
+                <input
+                  type="text"
+                  value={newSupplierTitle}
+                  onChange={(e) => setNewSupplierTitle(e.target.value)}
+                  placeholder="Ex.: Lanterna Tática Recarregável USB-C"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  Categoria
+                </label>
+                <select
+                  value={newSupplierCategory}
+                  onChange={(e) => setNewSupplierCategory(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold"
+                >
+                  {PRIORITY_CATEGORY_PRESETS.map((p) => (
+                    <option key={p.id} value={p.nomePt}>
+                      {p.nomePt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">Moeda</label>
+                <select
+                  value={newSupplierCurrency}
+                  onChange={(e) =>
+                    setNewSupplierCurrency(e.target.value === "CNY" ? "CNY" : "USD")
+                  }
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold"
+                >
+                  <option value="USD">USD (US$)</option>
+                  <option value="CNY">CNY (¥ Yuan)</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  Custo ({newSupplierCurrency}) *
+                </label>
+                <input
+                  type="number"
+                  step="0.5"
+                  min="0.5"
+                  value={newSupplierCost}
+                  onChange={(e) => setNewSupplierCost(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold"
+                />
+              </div>
+
+              <div className="lg:col-span-3">
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  URL da Imagem do Produto
+                </label>
+                <input
+                  type="url"
+                  value={newSupplierImage}
+                  onChange={(e) => setNewSupplierImage(e.target.value)}
+                  placeholder="https://imgaz.staticbg.com/... ou link da foto"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div className="lg:col-span-3">
+                <label className="block text-[11px] font-bold text-slate-600 mb-1">
+                  Link do Produto no Fornecedor (uso interno)
+                </label>
+                <input
+                  type="url"
+                  value={newSupplierUrl}
+                  onChange={(e) => setNewSupplierUrl(e.target.value)}
+                  placeholder="https://www.banggood.com/... ou https://detail.1688.com/..."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div className="sm:col-span-2 lg:col-span-5">
+                <input
+                  type="text"
+                  value={newSupplierDesc}
+                  onChange={(e) => setNewSupplierDesc(e.target.value)}
+                  placeholder="Descrição curta em português (opcional)"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                />
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  onClick={handleAddCustomSupplierProduct}
+                  className="flex w-full items-center justify-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-600 cursor-pointer"
+                >
+                  <Plus className="h-4 w-4" />
+                  Adicionar
+                </button>
+              </div>
+            </div>
+
+            {form.customSupplierProducts.length > 0 && (
+              <div className="mt-4 space-y-2.5">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                  Produtos Banggood / 1688.com na Vitrine ({form.customSupplierProducts.length})
+                </h4>
+                {form.customSupplierProducts.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <img
+                        src={item.imagem}
+                        alt={item.titulo}
+                        className="h-11 w-11 rounded-lg object-cover bg-white border border-slate-200 shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white">
+                            {item.fonte === "1688" ? "1688.com" : "Banggood"}
+                          </span>
+                          <span className="font-bold text-slate-900 truncate">{item.titulo}</span>
+                        </div>
+                        <p className="mt-0.5 text-slate-500">
+                          {item.categoria} • Custo:{" "}
+                          <strong>
+                            {item.custoMoeda === "CNY" ? "¥" : "US$"} {item.custoOriginal.toFixed(2)}
+                          </strong>
+                          {item.fornecedorUrl && (
+                            <>
+                              {" • "}
+                              <a
+                                href={item.fornecedorUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="text-emerald-700 underline"
+                              >
+                                Abrir no fornecedor
+                              </a>
+                            </>
+                          )}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeCustomSupplierProduct(item.id)}
+                      className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                      aria-label={`Remover ${item.titulo}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
               </div>
             )}
           </div>

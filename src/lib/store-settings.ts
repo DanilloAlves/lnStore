@@ -3,14 +3,33 @@ import path from "path";
 import { getServerConfig, PUBLIC_CONFIG } from "./config";
 import {
   DEFAULT_PRIORITY_CATEGORY_IDS,
+  isBlockedProductContent,
   PRIORITY_CATEGORY_PRESETS,
 } from "./content-filter";
 import { getLiveUsdRate, type LiveExchangeRate } from "./exchange-rate";
+import { isMercadoPagoConfigured } from "./mercadopago";
+import { calcularPrecoBrasil } from "./pricing";
+import type { Product, PublicPaymentOptions } from "./types";
 
 export interface CuratedProductOverride {
   tituloPt?: string;
   categoriaPt?: string;
   descricaoPt?: string;
+}
+
+export interface CustomSupplierProduct {
+  id: string;
+  fonte: "banggood" | "1688";
+  sku: string;
+  titulo: string;
+  categoria: string;
+  descricao: string;
+  imagem: string;
+  fornecedorUrl: string;
+  custoMoeda: "USD" | "CNY";
+  custoOriginal: number;
+  prazoEntrega: string;
+  ativo: boolean;
 }
 
 export interface ManagerSettings {
@@ -20,6 +39,11 @@ export interface ManagerSettings {
   priorityCategories: string[];
   curatedOnlyMode: boolean;
   blockedKeywords: string[];
+  enableBanggoodApi: boolean;
+  customSupplierProducts: CustomSupplierProduct[];
+  creditCardEnabled: boolean;
+  maxInstallments: number;
+  pixDiscountPercent: number;
   usdRateMode: "auto" | "manual";
   usdToBrlManual: number;
   usdSpreadPercent: number;
@@ -68,6 +92,11 @@ export function getDefaultSettings(): ManagerSettings {
     priorityCategories: [...DEFAULT_PRIORITY_CATEGORY_IDS],
     curatedOnlyMode: false,
     blockedKeywords: [],
+    enableBanggoodApi: true,
+    customSupplierProducts: [],
+    creditCardEnabled: true,
+    maxInstallments: 12,
+    pixDiscountPercent: 0,
     usdRateMode: "auto",
     usdToBrlManual: cfg.usdToBrl,
     usdSpreadPercent: 4,
@@ -142,6 +171,43 @@ function sanitizeSettings(
     )
   ).slice(0, 80);
 
+  const rawCustom = Array.isArray(input.customSupplierProducts)
+    ? input.customSupplierProducts
+    : base.customSupplierProducts;
+
+  const customSupplierProducts: CustomSupplierProduct[] = rawCustom
+    .filter((item): item is CustomSupplierProduct => Boolean(item && typeof item === "object"))
+    .map((item, idx) => {
+      const fonte: "banggood" | "1688" = item.fonte === "1688" ? "1688" : "banggood";
+      const cleanId =
+        String(item.id || "").trim() || `${fonte}-${Date.now()}-${idx}`;
+      const custoMoeda: "USD" | "CNY" = item.custoMoeda === "CNY" ? "CNY" : "USD";
+      return {
+        id: cleanId.slice(0, 60),
+        fonte,
+        sku: String(item.sku || cleanId).trim().toUpperCase().slice(0, 40),
+        titulo: String(item.titulo || "Produto Importado").trim().slice(0, 140),
+        categoria: String(item.categoria || "Automotivo").trim().slice(0, 60),
+        descricao: String(
+          item.descricao ||
+            "Produto selecionado diretamente do fornecedor internacional com rastreio completo."
+        )
+          .trim()
+          .slice(0, 600),
+        imagem:
+          String(item.imagem || "").trim() || "/images/products/suporte-magnetico.jpg",
+        fornecedorUrl: String(item.fornecedorUrl || "").trim().slice(0, 500),
+        custoMoeda,
+        custoOriginal: clamp(item.custoOriginal, 10, 0.5, 50000),
+        prazoEntrega: String(item.prazoEntrega || "15 a 28 dias corridos")
+          .trim()
+          .slice(0, 40),
+        ativo: item.ativo !== false,
+      };
+    })
+    .filter((item) => item.titulo.length >= 2)
+    .slice(0, 80);
+
   return {
     cjCuratedPids,
     cjCuratedOverrides,
@@ -155,6 +221,17 @@ function sanitizeSettings(
         ? Boolean(input.curatedOnlyMode)
         : base.curatedOnlyMode,
     blockedKeywords,
+    enableBanggoodApi:
+      input.enableBanggoodApi !== undefined
+        ? Boolean(input.enableBanggoodApi)
+        : base.enableBanggoodApi,
+    customSupplierProducts,
+    creditCardEnabled:
+      input.creditCardEnabled !== undefined
+        ? Boolean(input.creditCardEnabled)
+        : base.creditCardEnabled,
+    maxInstallments: Math.round(clamp(input.maxInstallments, base.maxInstallments, 1, 12)),
+    pixDiscountPercent: clamp(input.pixDiscountPercent, base.pixDiscountPercent, 0, 25),
     usdRateMode: input.usdRateMode === "manual" ? "manual" : "auto",
     usdToBrlManual: clamp(input.usdToBrlManual, base.usdToBrlManual, 1, 25),
     usdSpreadPercent: clamp(input.usdSpreadPercent, base.usdSpreadPercent, 0, 30),
@@ -306,4 +383,97 @@ export async function getEffectiveStoreRuntime(options?: {
     storageBackend,
     isVercelWithoutPersistentStorage,
   };
+}
+
+export function getPublicPaymentOptions(runtime: EffectiveStoreRuntime): PublicPaymentOptions {
+  return {
+    creditCardEnabled: runtime.settings.creditCardEnabled,
+    mercadoPagoConfigured: isMercadoPagoConfigured(),
+    maxInstallments: runtime.settings.maxInstallments,
+    pixDiscountPercent: runtime.settings.pixDiscountPercent,
+  };
+}
+
+/**
+ * Converte produtos cadastrados de Banggood / 1688.com (em USD ou CNY Yuan)
+ * em produtos completos com precificação automática Brasil e filtro anti-adulto.
+ */
+export function buildCustomSupplierProducts(runtime: EffectiveStoreRuntime): Product[] {
+  const { settings, exchangeRate } = runtime;
+  const usdToBrl = exchangeRate.cotacaoEfetiva;
+  const cnyToBrl = exchangeRate.cotacaoCnyEfetiva;
+
+  return settings.customSupplierProducts
+    .filter((item) => item.ativo)
+    .filter(
+      (item) =>
+        !isBlockedProductContent(
+          [item.titulo, item.categoria, item.descricao],
+          settings.blockedKeywords
+        )
+    )
+    .map((item) => {
+      // Converte CNY (Yuan da 1688.com) para equivalente em USD usando o câmbio ao vivo
+      const custoEmUsd =
+        item.custoMoeda === "CNY"
+          ? Math.round(((item.custoOriginal * cnyToBrl) / Math.max(1, usdToBrl)) * 100) / 100
+          : item.custoOriginal;
+
+      const pricing = calcularPrecoBrasil(custoEmUsd, {
+        cotacaoUsdBrl: usdToBrl,
+        freteEstimadoUsd: settings.estimatedShippingUsd,
+        margemLucro: settings.profitMarginPercent / 100,
+        icmsRate: settings.icmsRatePercent / 100,
+      });
+
+      const fornecedorNome = item.fonte === "1688" ? "1688.com" : "Banggood";
+
+      return {
+        id: item.id,
+        pid: item.id,
+        sku: item.sku,
+        titulo: item.titulo,
+        categoria: item.categoria,
+        descricaoCurta: item.descricao.slice(0, 160),
+        descricaoCompleta: item.descricao,
+        especificacoes: [
+          `Fornecedor parceiro: ${fornecedorNome}`,
+          `SKU: ${item.sku}`,
+          item.custoMoeda === "CNY"
+            ? "Câmbio Yuan (CNY) atualizado automaticamente"
+            : "Câmbio Dólar (USD) atualizado automaticamente",
+          "Impostos de importação inclusos • Rastreio completo",
+        ],
+        imagemPrincipal: item.imagem,
+        galeria: [item.imagem],
+        precoUsd: custoEmUsd,
+        precoBrl: pricing.precoSugeridoBrl,
+        precoOriginalBrl: pricing.precoOriginalBrl,
+        estoqueTotal: 40,
+        prazoEntrega: item.prazoEntrega,
+        avaliacao: 4.9,
+        totalAvaliacoes: 28,
+        destaque: true,
+        badge: fornecedorNome,
+        fonte: item.fonte,
+        fornecedorNome,
+        fornecedorUrl: item.fornecedorUrl || undefined,
+        custoMoeda: item.custoMoeda,
+        custoOriginal: item.custoOriginal,
+        pricing,
+        variantes: [
+          {
+            id: `${item.id}-default`,
+            vid: `${item.fonte.toUpperCase()}-${item.id}`,
+            sku: item.sku,
+            nome: "Padrão",
+            imagem: item.imagem,
+            precoUsd: custoEmUsd,
+            precoBrl: pricing.precoSugeridoBrl,
+            estoque: 40,
+            pricing,
+          },
+        ],
+      };
+    });
 }

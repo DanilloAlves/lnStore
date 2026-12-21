@@ -1,45 +1,27 @@
 import { StorefrontClient } from "@/components/StorefrontClient";
-import { searchCJProducts } from "@/lib/cj-client";
+import { getUnifiedCatalog } from "@/lib/catalog";
 import { getServerConfig } from "@/lib/config";
-import { getDemoProducts } from "@/lib/demo-catalog";
-import { getEffectiveStoreRuntime } from "@/lib/store-settings";
-import type { CatalogSource, Product } from "@/lib/types";
+import {
+  getEffectiveStoreRuntime,
+  getPublicPaymentOptions,
+} from "@/lib/store-settings";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const cfg = getServerConfig();
   const runtime = await getEffectiveStoreRuntime();
-  let produtos: Product[] = [];
-  let fonte: CatalogSource = "demo";
-  let aviso: string | undefined;
-
-  if (cfg.cjConfigured) {
-    try {
-      const cjProducts = await searchCJProducts({ page: 1, size: 12, runtime });
-      if (cjProducts.length > 0) {
-        produtos = cjProducts;
-        fonte = "cj";
-      }
-    } catch (err) {
-      aviso =
-        err instanceof Error
-          ? `CJ API indisponível no momento (${err.message}). Exibindo catálogo local.`
-          : "CJ API indisponível no momento. Exibindo catálogo local.";
-    }
-  }
-
-  if (produtos.length === 0) {
-    produtos = getDemoProducts(runtime);
-    fonte = "demo";
-  }
+  const catalog = await getUnifiedCatalog({ runtime, page: 1, size: 16 });
+  const paymentOptions = getPublicPaymentOptions(runtime);
 
   return (
     <StorefrontClient
-      initialProducts={produtos}
-      initialFonte={fonte}
+      initialProducts={catalog.produtos}
+      initialFonte={catalog.fonte}
+      initialFontesAtivas={catalog.fontesAtivas}
       initialCjConfigurada={cfg.cjConfigured}
-      initialAviso={aviso}
+      initialAviso={catalog.aviso}
+      paymentOptions={paymentOptions}
     />
   );
 }

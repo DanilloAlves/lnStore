@@ -664,3 +664,33 @@ export async function getCJTracking(trackNumber: string): Promise<TrackingResult
     eventos,
   };
 }
+
+/**
+ * Solicita Sourcing na CJ Dropshipping para qualquer link externo (ex.: 1688.com ou Banggood).
+ * A CJ localiza o fabricante na China, faz controle de qualidade e envia ao Brasil com rastreio.
+ */
+export async function createCJSourcingRequest(params: {
+  sourceUrl: string;
+  productName: string;
+  productImage?: string;
+  priceUsd?: number;
+  remark?: string;
+}): Promise<{ sourcingId: string; status: string }> {
+  const data = await cjFetch<Record<string, unknown>>("/product/sourcing/create", {
+    method: "POST",
+    body: {
+      sourceUrl: params.sourceUrl.trim(),
+      productName: params.productName.trim(),
+      productImage: params.productImage?.trim() || undefined,
+      price: params.priceUsd ? String(params.priceUsd) : undefined,
+      remark:
+        params.remark?.trim() ||
+        "Sourcing solicitado pela LNStore Brasil (envio para BR com rastreio).",
+    },
+  });
+
+  return {
+    sourcingId: String(data?.cjSourcingId || data?.sourcingId || data?.id || "SOLICITADO"),
+    status: String(data?.status || "PENDING_REVIEW"),
+  };
+}

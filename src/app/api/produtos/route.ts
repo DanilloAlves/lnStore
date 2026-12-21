@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { searchCJProducts } from "@/lib/cj-client";
+import { getUnifiedCatalog } from "@/lib/catalog";
 import { getServerConfig } from "@/lib/config";
-import { getDemoProducts } from "@/lib/demo-catalog";
-import { getEffectiveStoreRuntime } from "@/lib/store-settings";
-import type { CatalogSource, Product } from "@/lib/types";
+import {
+  getEffectiveStoreRuntime,
+  getPublicPaymentOptions,
+} from "@/lib/store-settings";
+import type { Product } from "@/lib/types";
 
 function filterAndSortProducts(
   products: Product[],
@@ -25,7 +27,8 @@ function filterAndSortProducts(
         p.titulo.toLowerCase().includes(q) ||
         p.descricaoCurta.toLowerCase().includes(q) ||
         p.categoria.toLowerCase().includes(q) ||
-        p.sku.toLowerCase().includes(q)
+        p.sku.toLowerCase().includes(q) ||
+        (p.fornecedorNome || "").toLowerCase().includes(q)
     );
   }
 
@@ -40,7 +43,6 @@ function filterAndSortProducts(
       result.sort((a, b) => b.avaliacao - a.avaliacao);
       break;
     default:
-      // Preserva a ordem natural priorizada (PIDs curados -> Categorias Prioritárias)
       break;
   }
 
@@ -57,48 +59,26 @@ export async function GET(req: NextRequest) {
 
   const cfg = getServerConfig();
   const runtime = await getEffectiveStoreRuntime();
-  let fonte: CatalogSource = "demo";
-  let produtos: Product[] = [];
-  let aviso: string | undefined;
+  const catalog = await getUnifiedCatalog({
+    runtime,
+    keyword: query || undefined,
+    page,
+    size,
+  });
 
-  if (cfg.cjConfigured) {
-    try {
-      const cjProducts = await searchCJProducts({
-        keyword: query || undefined,
-        page,
-        size,
-        runtime,
-      });
-      if (cjProducts.length > 0) {
-        produtos = cjProducts;
-        fonte = "cj";
-      } else {
-        aviso = "Nenhum resultado na CJ para esta busca; exibindo catálogo curado local.";
-      }
-    } catch (error) {
-      aviso =
-        error instanceof Error
-          ? `Fallback local ativo (${error.message})`
-          : "Fallback local ativo (erro temporário na CJ API)";
-    }
-  }
-
-  if (produtos.length === 0) {
-    produtos = getDemoProducts(runtime);
-    fonte = "demo";
-  }
-
-  const categorias = Array.from(new Set(produtos.map((p) => p.categoria))).sort();
-  const filtrados = filterAndSortProducts(produtos, query, categoria, sort);
+  const categorias = Array.from(new Set(catalog.produtos.map((p) => p.categoria))).sort();
+  const filtrados = filterAndSortProducts(catalog.produtos, query, categoria, sort);
 
   return NextResponse.json({
-    fonte,
+    fonte: catalog.fonte,
+    fontesAtivas: catalog.fontesAtivas,
     cjConfigurada: cfg.cjConfigured,
-    aviso,
+    aviso: catalog.aviso,
     total: filtrados.length,
     categorias,
     cotacaoUsdBrl: runtime.exchangeRate.cotacaoEfetiva,
     exchangeRate: runtime.exchangeRate,
+    paymentOptions: getPublicPaymentOptions(runtime),
     produtos: filtrados,
   });
 }

@@ -8,6 +8,8 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  CreditCard,
+  ExternalLink,
   Loader2,
   MessageCircle,
   PackageSearch,
@@ -18,7 +20,13 @@ import {
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { PUBLIC_CONFIG } from "@/lib/config";
-import type { CheckoutCustomer, FreightOption, OrderRecord } from "@/lib/types";
+import type {
+  CheckoutCustomer,
+  FreightOption,
+  OrderRecord,
+  PaymentMethod,
+  PublicPaymentOptions,
+} from "@/lib/types";
 import {
   apenasDigitos,
   criarLinkWhatsApp,
@@ -44,10 +52,19 @@ const INITIAL_CUSTOMER: CheckoutCustomer = {
   estado: "",
 };
 
-export function CheckoutClient() {
+interface CheckoutClientProps {
+  paymentOptions: PublicPaymentOptions;
+  freeShippingThresholdBrl: number;
+}
+
+export function CheckoutClient({
+  paymentOptions,
+  freeShippingThresholdBrl,
+}: CheckoutClientProps) {
   const { items, subtotalBrl, clearCart } = useCart();
 
   const [customer, setCustomer] = useState<CheckoutCustomer>(INITIAL_CUSTOMER);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("pix");
   const [cepLoading, setCepLoading] = useState(false);
   const [freightLoading, setFreightLoading] = useState(false);
   const [freightOptions, setFreightOptions] = useState<FreightOption[]>([]);
@@ -153,14 +170,14 @@ export function CheckoutClient() {
     const freteFinal: FreightOption = selectedFreight || {
       id: "cjpacket-br-standard",
       nome:
-        subtotalBrl >= PUBLIC_CONFIG.freeShippingThresholdBrl
+        subtotalBrl >= freeShippingThresholdBrl
           ? "CJPacket Brasil Standard (Frete Grátis)"
           : "CJPacket Brasil Standard",
       transportadoraCJ: "CJPacket Ordinary",
       prazoDias: "14 a 24 dias corridos",
-      valorUsd: subtotalBrl >= PUBLIC_CONFIG.freeShippingThresholdBrl ? 0 : 3.4,
-      valorBrl: subtotalBrl >= PUBLIC_CONFIG.freeShippingThresholdBrl ? 0 : 19.9,
-      gratis: subtotalBrl >= PUBLIC_CONFIG.freeShippingThresholdBrl,
+      valorUsd: subtotalBrl >= freeShippingThresholdBrl ? 0 : 3.4,
+      valorBrl: subtotalBrl >= freeShippingThresholdBrl ? 0 : 19.9,
+      gratis: subtotalBrl >= freeShippingThresholdBrl,
       fonte: "demo",
     };
 
@@ -173,6 +190,7 @@ export function CheckoutClient() {
           cliente: customer,
           itens: items,
           frete: freteFinal,
+          metodoPagamento: paymentMethod,
         }),
       });
       const data = await resp.json();
@@ -181,8 +199,15 @@ export function CheckoutClient() {
         return;
       }
 
-      setCreatedOrder(data.pedido);
+      const pedido: OrderRecord = data.pedido;
       clearCart();
+
+      if (pedido.metodoPagamento === "credit_card" && pedido.mercadoPagoInitPoint) {
+        window.location.href = pedido.mercadoPagoInitPoint;
+        return;
+      }
+
+      setCreatedOrder(pedido);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch {
       setErrorMsg("Erro de rede ao gerar pedido. Tente novamente.");
@@ -376,9 +401,15 @@ export function CheckoutClient() {
   }
 
   const freteAtualBrl =
-    selectedFreight?.valorBrl ??
-    (subtotalBrl >= PUBLIC_CONFIG.freeShippingThresholdBrl ? 0 : 19.9);
-  const totalEstimadoBrl = Math.round((subtotalBrl + freteAtualBrl) * 100) / 100;
+    selectedFreight?.valorBrl ?? (subtotalBrl >= freeShippingThresholdBrl ? 0 : 19.9);
+  const descontoPixBrl =
+    paymentMethod === "pix" && paymentOptions.pixDiscountPercent > 0
+      ? Math.round(subtotalBrl * (paymentOptions.pixDiscountPercent / 100) * 100) / 100
+      : 0;
+  const totalEstimadoBrl = Math.max(
+    0.01,
+    Math.round((subtotalBrl - descontoPixBrl + freteAtualBrl) * 100) / 100
+  );
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8">
@@ -392,10 +423,10 @@ export function CheckoutClient() {
 
       <div className="mt-4">
         <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-950">
-          Finalizar Pedido com Pix
+          Finalizar Pedido
         </h1>
         <p className="mt-1 text-sm text-slate-600">
-          Preencha seus dados de entrega para despacho internacional pela CJ Dropshipping.
+          Preencha seus dados de entrega e escolha pagar via Pix ou Cartão de Crédito (Mercado Pago).
         </p>
       </div>
 
@@ -638,6 +669,81 @@ export function CheckoutClient() {
               </div>
             )}
           </section>
+
+          {/* Forma de Pagamento */}
+          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
+            <h2 className="flex items-center gap-2 text-base font-bold text-slate-950">
+              <CreditCard className="h-5 w-5 text-emerald-600" />
+              4. Forma de Pagamento
+            </h2>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <label
+                className={`cursor-pointer rounded-2xl border p-4 transition ${
+                  paymentMethod === "pix"
+                    ? "border-emerald-600 bg-emerald-50/60"
+                    : "border-slate-200 bg-white hover:border-slate-300"
+                }`}
+              >
+                <div className="flex items-start gap-3">
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    checked={paymentMethod === "pix"}
+                    onChange={() => setPaymentMethod("pix")}
+                    className="mt-1 h-4 w-4 accent-emerald-600"
+                  />
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <QrCode className="h-4 w-4 text-emerald-700" />
+                      <span className="text-sm font-bold text-slate-950">Pix Instantâneo</span>
+                    </div>
+                    <p className="mt-1 text-xs text-slate-600">
+                      QR Code gerado na hora{paymentOptions.pixDiscountPercent > 0 ? ` com ${paymentOptions.pixDiscountPercent}% de desconto` : ""}. Confirmação rápida via WhatsApp.
+                    </p>
+                  </div>
+                </div>
+              </label>
+
+              {paymentOptions.creditCardEnabled && (
+                <label
+                  className={`cursor-pointer rounded-2xl border p-4 transition ${
+                    paymentMethod === "credit_card"
+                      ? "border-sky-600 bg-sky-50/60"
+                      : "border-slate-200 bg-white hover:border-slate-300"
+                  }`}
+                >
+                  <div className="flex items-start gap-3">
+                    <input
+                      type="radio"
+                      name="paymentMethod"
+                      checked={paymentMethod === "credit_card"}
+                      onChange={() => setPaymentMethod("credit_card")}
+                      className="mt-1 h-4 w-4 accent-sky-600"
+                    />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <CreditCard className="h-4 w-4 text-sky-700" />
+                        <span className="text-sm font-bold text-slate-950">
+                          Cartão de Crédito
+                        </span>
+                      </div>
+                      <p className="mt-1 text-xs text-slate-600">
+                        Em até <strong>{paymentOptions.maxInstallments}x</strong> com segurança pelo{" "}
+                        <strong>Mercado Pago</strong>.
+                      </p>
+                    </div>
+                  </div>
+                </label>
+              )}
+            </div>
+
+            {paymentMethod === "credit_card" && !paymentOptions.mercadoPagoConfigured && (
+              <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800">
+                Aviso do gestor: cadastre <code className="font-mono font-bold">MERCADO_PAGO_ACCESS_TOKEN</code> na Vercel para ativar o redirecionamento ao Mercado Pago.
+              </p>
+            )}
+          </section>
         </div>
 
         {/* Resumo do Pedido */}
@@ -671,6 +777,12 @@ export function CheckoutClient() {
                 <span>Subtotal (impostos inclusos)</span>
                 <span className="font-semibold text-slate-900">{formatarBRL(subtotalBrl)}</span>
               </div>
+              {descontoPixBrl > 0 && (
+                <div className="flex justify-between text-emerald-700">
+                  <span>Desconto Pix ({paymentOptions.pixDiscountPercent}%)</span>
+                  <span className="font-bold">- {formatarBRL(descontoPixBrl)}</span>
+                </div>
+              )}
               <div className="flex justify-between text-slate-600">
                 <span>Frete estimado</span>
                 <span
@@ -682,20 +794,39 @@ export function CheckoutClient() {
                 </span>
               </div>
               <div className="flex justify-between border-t border-slate-100 pt-3 text-base font-extrabold text-slate-950">
-                <span>Total no Pix</span>
+                <span>
+                  {paymentMethod === "credit_card" ? "Total no Cartão" : "Total no Pix"}
+                </span>
                 <span className="text-xl text-emerald-700">{formatarBRL(totalEstimadoBrl)}</span>
               </div>
+              {paymentMethod === "credit_card" && (
+                <p className="text-right text-xs text-slate-500">
+                  Parcelamento em até {paymentOptions.maxInstallments}x no Mercado Pago
+                </p>
+              )}
             </div>
 
             <button
               type="submit"
               disabled={submitting}
-              className="mt-6 flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+              className={`mt-6 flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-bold text-white shadow-sm transition disabled:opacity-60 cursor-pointer ${
+                paymentMethod === "credit_card"
+                  ? "bg-sky-600 hover:bg-sky-700"
+                  : "bg-emerald-600 hover:bg-emerald-700"
+              }`}
             >
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Gerando Pix e Pedido...
+                  {paymentMethod === "credit_card"
+                    ? "Conectando ao Mercado Pago..."
+                    : "Gerando Pix e Pedido..."}
+                </>
+              ) : paymentMethod === "credit_card" ? (
+                <>
+                  <CreditCard className="h-4 w-4" />
+                  Pagar no Cartão (Mercado Pago)
+                  <ExternalLink className="h-3.5 w-3.5" />
                 </>
               ) : (
                 <>
@@ -707,7 +838,9 @@ export function CheckoutClient() {
 
             <p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
               <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-              Pagamento direto na sua conta Pix • Sem taxas ocultas
+              {paymentMethod === "credit_card"
+                ? "Ambiente criptografado do Mercado Pago • Parcelamento seguro"
+                : "Pagamento direto na sua conta Pix • Sem taxas ocultas"}
             </p>
           </div>
         </aside>

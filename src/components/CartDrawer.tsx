@@ -164,14 +164,14 @@ export function CartDrawer() {
               </span>
             </div>
             <p className="text-xs text-slate-500">
-              Frete CJ calculado por CEP e QR Code Pix gerados na próxima etapa.
+              Frete internacional e pagamento via Pix ou Cartão (Mercado Pago) na próxima etapa.
             </p>
             <Link
               href="/checkout"
               onClick={closeCart}
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700"
             >
-              Finalizar Pedido com Pix
+              Finalizar Pedido (Pix ou Cartão)
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>

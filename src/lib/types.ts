@@ -1,4 +1,5 @@
-export type CatalogSource = "cj" | "demo";
+export type CatalogSource = "cj" | "banggood" | "1688" | "demo";
+export type PaymentMethod = "pix" | "credit_card";
 
 export interface PricingBreakdown {
   custoProdutoUsd: number;
@@ -47,6 +48,10 @@ export interface Product {
   destaque?: boolean;
   badge?: string;
   fonte: CatalogSource;
+  fornecedorNome?: string;
+  fornecedorUrl?: string;
+  custoMoeda?: "USD" | "CNY";
+  custoOriginal?: number;
   pricing: PricingBreakdown;
   variantes: ProductVariant[];
 }
@@ -94,14 +99,30 @@ export interface CreateOrderPayload {
   cliente: CheckoutCustomer;
   itens: CartItem[];
   frete: FreightOption;
+  metodoPagamento?: PaymentMethod;
   observacoes?: string;
+}
+
+export interface PublicPaymentOptions {
+  creditCardEnabled: boolean;
+  mercadoPagoConfigured: boolean;
+  maxInstallments: number;
+  pixDiscountPercent: number;
 }
 
 export interface OrderRecord {
   orderNumber: string;
   createdAt: string;
-  status: "aguardando_pix" | "sincronizado_cj" | "em_transito" | "entregue";
+  status:
+    | "aguardando_pix"
+    | "aguardando_cartao"
+    | "pago_cartao"
+    | "sincronizado_cj"
+    | "em_transito"
+    | "entregue";
+  metodoPagamento: PaymentMethod;
   subtotalBrl: number;
+  descontoPixBrl: number;
   freteBrl: number;
   totalBrl: number;
   freteSelecionado: FreightOption;
@@ -109,6 +130,10 @@ export interface OrderRecord {
   itens: CartItem[];
   pixPayload: string;
   pixQrCodeDataUrl: string;
+  mercadoPagoPreferenceId?: string | null;
+  mercadoPagoInitPoint?: string | null;
+  mercadoPagoPaymentId?: string | null;
+  mercadoPagoStatus?: string | null;
   cjOrderId?: string | null;
   cjOrderStatus?: string | null;
   cjTrackingNumber?: string | null;
