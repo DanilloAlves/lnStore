@@ -40,7 +40,7 @@ function filterAndSortProducts(
       result.sort((a, b) => b.avaliacao - a.avaliacao);
       break;
     default:
-      result.sort((a, b) => Number(Boolean(b.destaque)) - Number(Boolean(a.destaque)));
+      // Preserva a ordem natural priorizada (PIDs curados -> Categorias Prioritárias)
       break;
   }
 

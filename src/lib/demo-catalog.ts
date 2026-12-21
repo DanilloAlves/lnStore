@@ -1,3 +1,4 @@
+import { getPresetById } from "./content-filter";
 import { calcularPrecoBrasil } from "./pricing";
 import type { EffectiveStoreRuntime } from "./store-settings";
 import type { FreightOption, Product } from "./types";
@@ -298,7 +299,7 @@ export function getDemoProducts(runtime?: EffectiveStoreRuntime): Product[] {
       }
     : {};
 
-  return DEMO_SEEDS.map((seed) => {
+  const mapped: Product[] = DEMO_SEEDS.map((seed) => {
     const basePricing = calcularPrecoBrasil(seed.precoUsd, {
       ...pricingOverrides,
       freteEstimadoUsd: seed.freteEstimadoUsd ?? runtime?.settings.estimatedShippingUsd,
@@ -349,6 +350,23 @@ export function getDemoProducts(runtime?: EffectiveStoreRuntime): Product[] {
       variantes,
     };
   });
+
+  // Ordena priorizando a ordem das categorias definidas no Painel do Gestor
+  const priorityNames = (runtime?.settings.priorityCategories || [])
+    .map((id) => getPresetById(id)?.nomePt.toLowerCase())
+    .filter((n): n is string => Boolean(n));
+
+  if (priorityNames.length > 0) {
+    mapped.sort((a, b) => {
+      const idxA = priorityNames.indexOf(a.categoria.toLowerCase());
+      const idxB = priorityNames.indexOf(b.categoria.toLowerCase());
+      const rankA = idxA === -1 ? 999 : idxA;
+      const rankB = idxB === -1 ? 999 : idxB;
+      return rankA - rankB;
+    });
+  }
+
+  return mapped;
 }
 
 export function getDemoProductById(

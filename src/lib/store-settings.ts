@@ -1,6 +1,10 @@
 import { promises as fs } from "fs";
 import path from "path";
 import { getServerConfig, PUBLIC_CONFIG } from "./config";
+import {
+  DEFAULT_PRIORITY_CATEGORY_IDS,
+  PRIORITY_CATEGORY_PRESETS,
+} from "./content-filter";
 import { getLiveUsdRate, type LiveExchangeRate } from "./exchange-rate";
 
 export interface CuratedProductOverride {
@@ -13,6 +17,9 @@ export interface ManagerSettings {
   cjCuratedPids: string[];
   cjCuratedOverrides: Record<string, CuratedProductOverride>;
   cjDefaultKeyword: string;
+  priorityCategories: string[];
+  curatedOnlyMode: boolean;
+  blockedKeywords: string[];
   usdRateMode: "auto" | "manual";
   usdToBrlManual: number;
   usdSpreadPercent: number;
@@ -58,6 +65,9 @@ export function getDefaultSettings(): ManagerSettings {
     cjCuratedPids: cfg.cjCuratedPids,
     cjCuratedOverrides: {},
     cjDefaultKeyword: cfg.cjDefaultKeyword,
+    priorityCategories: [...DEFAULT_PRIORITY_CATEGORY_IDS],
+    curatedOnlyMode: false,
+    blockedKeywords: [],
     usdRateMode: "auto",
     usdToBrlManual: cfg.usdToBrl,
     usdSpreadPercent: 4,
@@ -109,6 +119,29 @@ function sanitizeSettings(
     return Math.min(Math.max(n, min), max);
   };
 
+  const validPresetIds = new Set(PRIORITY_CATEGORY_PRESETS.map((p) => p.id));
+  const rawCategories = Array.isArray(input.priorityCategories)
+    ? input.priorityCategories
+    : base.priorityCategories;
+  const priorityCategories = Array.from(
+    new Set(
+      rawCategories
+        .map((id) => String(id || "").trim())
+        .filter((id) => validPresetIds.has(id))
+    )
+  );
+
+  const rawBlocked = Array.isArray(input.blockedKeywords)
+    ? input.blockedKeywords
+    : base.blockedKeywords;
+  const blockedKeywords = Array.from(
+    new Set(
+      rawBlocked
+        .map((w) => String(w || "").trim().toLowerCase())
+        .filter((w) => w.length >= 2 && w.length <= 50)
+    )
+  ).slice(0, 80);
+
   return {
     cjCuratedPids,
     cjCuratedOverrides,
@@ -116,6 +149,12 @@ function sanitizeSettings(
       input.cjDefaultKeyword !== undefined
         ? String(input.cjDefaultKeyword).trim().slice(0, 100)
         : base.cjDefaultKeyword,
+    priorityCategories,
+    curatedOnlyMode:
+      input.curatedOnlyMode !== undefined
+        ? Boolean(input.curatedOnlyMode)
+        : base.curatedOnlyMode,
+    blockedKeywords,
     usdRateMode: input.usdRateMode === "manual" ? "manual" : "auto",
     usdToBrlManual: clamp(input.usdToBrlManual, base.usdToBrlManual, 1, 25),
     usdSpreadPercent: clamp(input.usdSpreadPercent, base.usdSpreadPercent, 0, 30),

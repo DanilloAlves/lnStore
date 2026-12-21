@@ -1,4 +1,5 @@
 import { getServerConfig } from "./config";
+import { getPresetById, isBlockedProductContent } from "./content-filter";
 import { calcularPrecoBrasil, parseCJPriceUsd } from "./pricing";
 import {
   getEffectiveStoreRuntime,
@@ -169,7 +170,8 @@ function buildPricingArgs(runtime: EffectiveStoreRuntime) {
 
 function mapCJListItemToProduct(
   raw: Record<string, unknown>,
-  runtime: EffectiveStoreRuntime
+  runtime: EffectiveStoreRuntime,
+  forcedCategoryPt?: string
 ): Product {
   const pid = String(raw.id || raw.pid || "");
   const sku = String(raw.sku || raw.productSku || pid);
@@ -180,6 +182,7 @@ function mapCJListItemToProduct(
     String(raw.nameEn || raw.productNameEn || raw.name || "Produto Importado CJ");
   const categoria =
     override?.categoriaPt ||
+    forcedCategoryPt ||
     String(raw.threeCategoryName || raw.twoCategoryName || raw.categoryName || "Importados CJ");
   const descricaoCurta =
     override?.descricaoPt ||
@@ -233,37 +236,18 @@ function mapCJListItemToProduct(
   };
 }
 
-export async function searchCJProducts(params?: {
-  keyword?: string;
-  page?: number;
-  size?: number;
-  ignoreCurated?: boolean;
-  runtime?: EffectiveStoreRuntime;
+async function fetchCJListByKeyword(params: {
+  keyword: string;
+  page: number;
+  size: number;
+  runtime: EffectiveStoreRuntime;
+  forcedCategoryPt?: string;
 }): Promise<Product[]> {
-  const runtime = params?.runtime ?? (await getEffectiveStoreRuntime());
-  const curatedPids = runtime.settings.cjCuratedPids;
-
-  // Se houver PIDs curados configurados e não for uma busca livre do gestor/usuário
-  if (!params?.ignoreCurated && !params?.keyword && curatedPids.length > 0) {
-    const settled = await Promise.allSettled(
-      curatedPids.map((pid) => getCJProductById(pid, runtime))
-    );
-    const curated = settled
-      .filter(
-        (res): res is PromiseFulfilledResult<Product | null> =>
-          res.status === "fulfilled" && Boolean(res.value)
-      )
-      .map((res) => res.value as Product);
-
-    if (curated.length > 0) return curated;
-  }
-
   const search = new URLSearchParams();
-  search.set("page", String(params?.page ?? 1));
-  search.set("size", String(Math.min(params?.size ?? 12, 40)));
-  const kw = params?.keyword?.trim() || runtime.settings.cjDefaultKeyword;
-  if (kw) {
-    search.set("keyWord", kw);
+  search.set("page", String(params.page));
+  search.set("size", String(Math.min(params.size, 40)));
+  if (params.keyword.trim()) {
+    search.set("keyWord", params.keyword.trim());
   }
 
   const data = await cjFetch<{
@@ -282,9 +266,127 @@ export async function searchCJProducts(params?: {
     items.push(...data.list);
   }
 
+  const extraBlocked = params.runtime.settings.blockedKeywords || [];
+
   return items
-    .filter((item) => Boolean(item.id || item.pid))
-    .map((item) => mapCJListItemToProduct(item, runtime));
+    .filter((item) => {
+      if (!item.id && !item.pid) return false;
+      const blocked = isBlockedProductContent(
+        [
+          String(item.nameEn || ""),
+          String(item.productNameEn || ""),
+          String(item.name || ""),
+          String(item.categoryName || ""),
+          String(item.twoCategoryName || ""),
+          String(item.threeCategoryName || ""),
+        ],
+        extraBlocked
+      );
+      return !blocked;
+    })
+    .map((item) => mapCJListItemToProduct(item, params.runtime, params.forcedCategoryPt));
+}
+
+export async function searchCJProducts(params?: {
+  keyword?: string;
+  page?: number;
+  size?: number;
+  ignoreCurated?: boolean;
+  runtime?: EffectiveStoreRuntime;
+}): Promise<Product[]> {
+  const runtime = params?.runtime ?? (await getEffectiveStoreRuntime());
+  const extraBlocked = runtime.settings.blockedKeywords || [];
+  const targetSize = Math.min(params?.size ?? 12, 40);
+
+  // 1. Se o usuário ou gestor digitou uma busca livre
+  if (params?.keyword?.trim()) {
+    // Bloqueia buscas explícitas por conteúdo adulto
+    if (isBlockedProductContent([params.keyword], extraBlocked)) {
+      return [];
+    }
+    return fetchCJListByKeyword({
+      keyword: params.keyword.trim(),
+      page: params.page ?? 1,
+      size: targetSize,
+      runtime,
+    });
+  }
+
+  const combined: Product[] = [];
+  const seenPids = new Set<string>();
+
+  // 2. Primeiro carrega PIDs curados pelo gestor (prioridade máxima)
+  const curatedPids = runtime.settings.cjCuratedPids;
+  if (!params?.ignoreCurated && curatedPids.length > 0) {
+    const settled = await Promise.allSettled(
+      curatedPids.map((pid) => getCJProductById(pid, runtime))
+    );
+    for (const res of settled) {
+      if (res.status === "fulfilled" && res.value && !seenPids.has(res.value.pid)) {
+        seenPids.add(res.value.pid);
+        combined.push({ ...res.value, destaque: true });
+      }
+    }
+
+    if (runtime.settings.curatedOnlyMode && combined.length > 0) {
+      return combined;
+    }
+  }
+
+  // 3. Busca produtos seguindo as Categorias Prioritárias na ordem definida pelo gestor
+  const priorityIds = runtime.settings.priorityCategories;
+  if (!params?.ignoreCurated && priorityIds.length > 0) {
+    const perCategoryLimit = Math.max(3, Math.ceil(targetSize / priorityIds.length));
+
+    const categoryResults = await Promise.allSettled(
+      priorityIds.map(async (catId) => {
+        const preset = getPresetById(catId);
+        if (!preset) return [];
+        const kw = preset.cjKeywords[0] || "";
+        const found = await fetchCJListByKeyword({
+          keyword: kw,
+          page: params?.page ?? 1,
+          size: perCategoryLimit + 4,
+          runtime,
+          forcedCategoryPt: preset.nomePt,
+        });
+        return found.slice(0, perCategoryLimit);
+      })
+    );
+
+    for (const res of categoryResults) {
+      if (res.status === "fulfilled") {
+        for (const prod of res.value) {
+          if (!seenPids.has(prod.pid)) {
+            seenPids.add(prod.pid);
+            combined.push(prod);
+          }
+        }
+      }
+    }
+
+    if (combined.length > 0) {
+      return combined.slice(0, Math.max(targetSize, curatedPids.length));
+    }
+  }
+
+  // 4. Fallback seguro: palavra-chave padrão (nunca puxa catálogo aleatório sem filtro)
+  const fallbackKeyword = runtime.settings.cjDefaultKeyword.trim() || "home organizer";
+  const fallbackProducts = await fetchCJListByKeyword({
+    keyword: fallbackKeyword,
+    page: params?.page ?? 1,
+    size: targetSize,
+    runtime,
+  });
+
+  for (const prod of fallbackProducts) {
+    if (!seenPids.has(prod.pid)) {
+      seenPids.add(prod.pid);
+      combined.push(prod);
+    }
+  }
+
+  return combined;
 }
 
 export async function getCJVariantStock(vid: string): Promise<number | null> {
@@ -319,6 +421,21 @@ export async function getCJProductById(
   );
 
   if (!raw || !raw.pid) return null;
+
+  // Bloqueio permanente contra conteúdo adulto/sexshop mesmo por acesso direto via URL/PID
+  if (
+    isBlockedProductContent(
+      [
+        String(raw.productNameEn || ""),
+        String(raw.productName || ""),
+        String(raw.categoryName || ""),
+        stripHtml(String(raw.description || "")).slice(0, 600),
+      ],
+      runtime.settings.blockedKeywords || []
+    )
+  ) {
+    return null;
+  }
 
   const productPid = String(raw.pid);
   const override = runtime.settings.cjCuratedOverrides[productPid];

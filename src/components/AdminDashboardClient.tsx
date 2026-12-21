@@ -4,12 +4,16 @@ import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  ArrowDown,
+  ArrowUp,
+  Ban,
   Calculator,
   CheckCircle2,
   Cloud,
   DollarSign,
   ExternalLink,
   HardDrive,
+  Layers,
   Loader2,
   Lock,
   LogOut,
@@ -22,7 +26,9 @@ import {
   ShieldCheck,
   Trash2,
   TrendingUp,
+  X,
 } from "lucide-react";
+import { PRIORITY_CATEGORY_PRESETS } from "@/lib/content-filter";
 import type { LiveExchangeRate } from "@/lib/exchange-rate";
 import type { ManagerSettings, StorageBackend } from "@/lib/store-settings";
 import type { Product } from "@/lib/types";
@@ -90,8 +96,9 @@ export function AdminDashboardClient({
   const [data, setData] = useState<AdminStatePayload | null>(null);
   const [form, setForm] = useState<ManagerSettings | null>(null);
 
-  // Adicionar PIDs manualmente
+  // Adicionar PIDs manualmente e palavras bloqueadas extras
   const [newPidInput, setNewPidInput] = useState("");
+  const [newBlockedWord, setNewBlockedWord] = useState("");
 
   // Simulador de lucro
   const [simCustoUsd, setSimCustoUsd] = useState("10");
@@ -260,6 +267,50 @@ export function AdminDashboardClient({
           [field]: value,
         },
       },
+    });
+  };
+
+  const togglePriorityCategory = (catId: string) => {
+    if (!form) return;
+    const exists = form.priorityCategories.includes(catId);
+    setForm({
+      ...form,
+      priorityCategories: exists
+        ? form.priorityCategories.filter((id) => id !== catId)
+        : [...form.priorityCategories, catId],
+    });
+  };
+
+  const movePriorityCategory = (catId: string, direction: -1 | 1) => {
+    if (!form) return;
+    const idx = form.priorityCategories.indexOf(catId);
+    const targetIdx = idx + direction;
+    if (idx === -1 || targetIdx < 0 || targetIdx >= form.priorityCategories.length) return;
+    const next = [...form.priorityCategories];
+    const [moved] = next.splice(idx, 1);
+    next.splice(targetIdx, 0, moved);
+    setForm({ ...form, priorityCategories: next });
+  };
+
+  const addBlockedKeyword = () => {
+    if (!form) return;
+    const words = newBlockedWord
+      .split(/[,;]+/)
+      .map((w) => w.trim().toLowerCase())
+      .filter((w) => w.length >= 2);
+    if (words.length === 0) return;
+    setForm({
+      ...form,
+      blockedKeywords: Array.from(new Set([...form.blockedKeywords, ...words])),
+    });
+    setNewBlockedWord("");
+  };
+
+  const removeBlockedKeyword = (word: string) => {
+    if (!form) return;
+    setForm({
+      ...form,
+      blockedKeywords: form.blockedKeywords.filter((w) => w !== word),
     });
   };
 
@@ -866,13 +917,205 @@ export function AdminDashboardClient({
           </div>
         </section>
 
-        {/* BLOCO 3: CURADORIA DE PRODUTOS CJ */}
+        {/* BLOCO 3: CATEGORIAS PRIORITÁRIAS & FILTRO ANTI-CONTEÚDO ADULTO */}
         <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
-          <div className="flex items-center gap-2.5">
-            <PackagePlus className="h-5 w-5 text-emerald-600" />
-            <h2 className="text-lg font-extrabold text-slate-950">
-              3. Produtos da Vitrine CJ (PIDs Curados + Busca na CJ)
-            </h2>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2.5">
+              <Layers className="h-5 w-5 text-emerald-600" />
+              <h2 className="text-lg font-extrabold text-slate-950">
+                3. Priorizar Categorias &amp; Bloqueio de Conteúdo Adulto
+              </h2>
+            </div>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800">
+              <ShieldCheck className="h-4 w-4 text-emerald-600" />
+              Filtro Anti-Sexshop Ativo (Permanente)
+            </span>
+          </div>
+          <p className="mt-1.5 text-xs text-slate-600">
+            Produtos de sexshop, conteúdo adulto, lingerie erótica e itens sensíveis são bloqueados
+            automaticamente em toda a loja. Escolha abaixo quais categorias deseja priorizar e a
+            ordem em que elas aparecem na vitrine.
+          </p>
+
+          {/* Categorias ativas ordenáveis */}
+          <div className="mt-5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+              Ordem de Prioridade na Vitrine ({form.priorityCategories.length} selecionadas)
+            </h3>
+
+            {form.priorityCategories.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-amber-300 bg-amber-50 p-4 text-xs text-amber-800">
+                Nenhuma categoria marcada. Selecione pelo menos uma categoria abaixo ou cadastre
+                PIDs curados na seção 4.
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {form.priorityCategories.map((catId, index) => {
+                  const preset = PRIORITY_CATEGORY_PRESETS.find((p) => p.id === catId);
+                  if (!preset) return null;
+                  return (
+                    <div
+                      key={catId}
+                      className="flex items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/40 px-4 py-3"
+                    >
+                      <div className="flex items-center gap-3 min-w-0">
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-slate-900 text-xs font-extrabold text-white">
+                          {index + 1}º
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-sm font-bold text-slate-950">{preset.nomePt}</p>
+                          <p className="truncate text-xs text-slate-500">{preset.descricao}</p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          disabled={index === 0}
+                          onClick={() => movePriorityCategory(catId, -1)}
+                          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-35 cursor-pointer"
+                          title="Subir prioridade"
+                        >
+                          <ArrowUp className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={index === form.priorityCategories.length - 1}
+                          onClick={() => movePriorityCategory(catId, 1)}
+                          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-35 cursor-pointer"
+                          title="Descer prioridade"
+                        >
+                          <ArrowDown className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => togglePriorityCategory(catId)}
+                          className="rounded-lg border border-slate-200 bg-white p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                          title="Remover categoria"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {/* Catálogo de nichos para ligar/desligar */}
+          <div className="mt-5">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-2.5">
+              Adicionar / Remover Categorias Seguras da CJ
+            </h3>
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+              {PRIORITY_CATEGORY_PRESETS.map((preset) => {
+                const active = form.priorityCategories.includes(preset.id);
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => togglePriorityCategory(preset.id)}
+                    className={`rounded-2xl border p-3.5 text-left transition cursor-pointer ${
+                      active
+                        ? "border-emerald-600 bg-emerald-50/70 shadow-xs"
+                        : "border-slate-200 bg-white hover:border-slate-300"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-extrabold text-slate-950">
+                        {preset.nomePt}
+                      </span>
+                      <span
+                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                          active
+                            ? "bg-emerald-600 text-white"
+                            : "bg-slate-100 text-slate-500"
+                        }`}
+                      >
+                        {active ? "Ativa" : "+ Ativar"}
+                      </span>
+                    </div>
+                    <p className="mt-1 line-clamp-2 text-[11px] text-slate-500">
+                      {preset.descricao}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Palavras bloqueadas extras */}
+          <div className="mt-6 border-t border-slate-100 pt-5">
+            <label className="flex items-center gap-1.5 text-xs font-bold text-slate-700 mb-1.5">
+              <Ban className="h-3.5 w-3.5 text-rose-600" />
+              Palavras Bloqueadas Extras (além do bloqueio automático de sexshop/adulto)
+            </label>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={newBlockedWord}
+                onChange={(e) => setNewBlockedWord(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    addBlockedKeyword();
+                  }
+                }}
+                placeholder="Ex.: vape, knife, tattoo, wig (separe por vírgula)"
+                className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
+              />
+              <button
+                type="button"
+                onClick={addBlockedKeyword}
+                className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer"
+              >
+                Bloquear
+              </button>
+            </div>
+
+            {form.blockedKeywords.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {form.blockedKeywords.map((word) => (
+                  <span
+                    key={word}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-rose-200 bg-rose-50 px-3 py-1 text-xs font-semibold text-rose-800"
+                  >
+                    {word}
+                    <button
+                      type="button"
+                      onClick={() => removeBlockedKeyword(word)}
+                      className="text-rose-500 hover:text-rose-800 cursor-pointer"
+                      aria-label={`Remover bloqueio ${word}`}
+                    >
+                      <X className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* BLOCO 4: CURADORIA DE PRODUTOS CJ */}
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-center gap-2.5">
+              <PackagePlus className="h-5 w-5 text-emerald-600" />
+              <h2 className="text-lg font-extrabold text-slate-950">
+                4. Produtos da Vitrine CJ (PIDs Curados + Busca na CJ)
+              </h2>
+            </div>
+
+            <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={form.curatedOnlyMode}
+                onChange={(e) => setForm({ ...form, curatedOnlyMode: e.target.checked })}
+                className="h-4 w-4 accent-emerald-600"
+              />
+              Exibir apenas PIDs curados (ocultar busca automática)
+            </label>
           </div>
           <p className="mt-1 text-xs text-slate-600">
             Adicione os PIDs dos produtos que quer vender na LNStore e, se quiser, traduza o título
