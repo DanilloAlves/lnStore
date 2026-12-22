@@ -60,11 +60,10 @@ export function StorefrontClient({
   const [page, setPage] = useState(1);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMore, setHasMore] = useState(
-    initialCjConfigurada || initialFontesAtivas.some((f) => f !== "demo")
+    initialFontesAtivas.some((f) => f !== "demo")
   );
 
-  const hasLiveApi =
-    initialCjConfigurada || initialFontesAtivas.some((f) => f !== "demo");
+  const hasLiveApi = initialFontesAtivas.some((f) => f !== "demo");
 
   const categorias = useMemo(() => {
     const unique = Array.from(new Set(products.map((p) => p.categoria)));
@@ -196,15 +195,16 @@ export function StorefrontClient({
             <div className="lg:col-span-7">
               <span className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3.5 py-1 text-xs font-semibold text-emerald-300">
                 <Sparkles className="h-3.5 w-3.5" />
-                Compra Segura • Impostos Inclusos • Integração CJ Dropshipping
+                Curadoria de Ofertas • Shopee, AliExpress, Alibaba &amp; Banggood
               </span>
               <h1 className="mt-4 text-3xl font-extrabold tracking-tight sm:text-5xl leading-[1.12]">
-                Produtos úteis e selecionados{" "}
-                <span className="text-emerald-400">direto da fábrica</span> até você.
+                Achados úteis e selecionados com o{" "}
+                <span className="text-emerald-400">melhor preço real</span>.
               </h1>
               <p className="mt-4 max-w-xl text-sm sm:text-base text-slate-300 leading-relaxed">
-                Curadoria de achados práticos para carro, casa e garagem com preço final em Reais,
-                impostos já calculados e código de rastreio completo de <strong>12 a 25 dias corridos</strong>.
+                Reunimos os melhores achados para carro, casa, cozinha e garagem direto da{" "}
+                <strong>Shopee Brasil, AliExpress, Alibaba e Banggood</strong> — sem preços
+                inflados, com compra segura e rastreio completo.
               </p>
 
               <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -228,30 +228,30 @@ export function StorefrontClient({
               <div className="grid grid-cols-2 gap-3">
                 <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur">
                   <ShieldCheck className="h-6 w-6 text-emerald-400" />
-                  <p className="mt-3 text-sm font-bold">Zero Taxa Surpresa</p>
+                  <p className="mt-3 text-sm font-bold">Preço Competitivo</p>
                   <p className="mt-1 text-xs text-slate-300">
-                    Impostos de importação já embutidos no valor exibido.
+                    Ofertas selecionadas direto da Shopee, AliExpress, Alibaba e Banggood.
                   </p>
                 </div>
                 <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur">
                   <Truck className="h-6 w-6 text-emerald-400" />
-                  <p className="mt-3 text-sm font-bold">Rastreio Ponta a Ponta</p>
+                  <p className="mt-3 text-sm font-bold">Entrega Rastreada</p>
                   <p className="mt-1 text-xs text-slate-300">
-                    Acompanhe do centro da CJ até a entrega nos Correios.
+                    Acompanhe do envio até a entrega na sua casa com transparência.
                   </p>
                 </div>
                 <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur">
                   <QrCode className="h-6 w-6 text-emerald-400" />
                   <p className="mt-3 text-sm font-bold">Pix ou Cartão até {paymentOptions.maxInstallments}x</p>
                   <p className="mt-1 text-xs text-slate-300">
-                    QR Code Pix na hora ou cartão parcelado via Mercado Pago.
+                    Checkout seguro via Pix, Mercado Pago ou oferta direta na loja parceira.
                   </p>
                 </div>
                 <div className="rounded-2xl border border-white/10 bg-white/5 p-4 backdrop-blur">
                   <PackageCheck className="h-6 w-6 text-emerald-400" />
-                  <p className="mt-3 text-sm font-bold">Estoque Validado</p>
+                  <p className="mt-3 text-sm font-bold">Curadoria Real</p>
                   <p className="mt-1 text-xs text-slate-300">
-                    Produtos testados com envio rápido via CJPacket Brasil.
+                    Apenas produtos úteis e bem avaliados — zero anúncios duvidosos.
                   </p>
                 </div>
               </div>
@@ -442,15 +442,23 @@ export function StorefrontClient({
                           {formatarBRL(product.precoOriginalBrl)}
                         </span>
                       </div>
-                      <p className="mt-1 text-[11px] font-medium text-emerald-700">
-                        No Pix{paymentOptions.pixDiscountPercent > 0 ? ` (${paymentOptions.pixDiscountPercent}% OFF)` : ""} • Impostos inclusos
-                      </p>
-                      {paymentOptions.creditCardEnabled && (
-                        <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
-                          <CreditCard className="h-3 w-3 shrink-0 text-sky-600" />
-                          ou até {paymentOptions.maxInstallments}x de{" "}
-                          {formatarBRL(product.precoBrl / paymentOptions.maxInstallments)} no cartão
+                      {product.modoAfiliado && product.linkAfiliado ? (
+                        <p className="mt-1 text-[11px] font-semibold text-orange-700">
+                          Melhor preço verificado • Oferta direta na {product.fornecedorNome || "loja parceira"}
                         </p>
+                      ) : (
+                        <>
+                          <p className="mt-1 text-[11px] font-medium text-emerald-700">
+                            No Pix{paymentOptions.pixDiscountPercent > 0 ? ` (${paymentOptions.pixDiscountPercent}% OFF)` : ""} • Impostos inclusos
+                          </p>
+                          {paymentOptions.creditCardEnabled && (
+                            <p className="mt-0.5 flex items-center gap-1 text-[11px] text-slate-500">
+                              <CreditCard className="h-3 w-3 shrink-0 text-sky-600" />
+                              ou até {paymentOptions.maxInstallments}x de{" "}
+                              {formatarBRL(product.precoBrl / paymentOptions.maxInstallments)} no cartão
+                            </p>
+                          )}
+                        </>
                       )}
                     </div>
 
@@ -530,8 +538,8 @@ export function StorefrontClient({
               Como funciona sua compra na LNStore
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              Nosso processo é conectado aos armazéns da CJ Dropshipping com conferência humana
-              pelo WhatsApp para garantir tranquilidade do início à entrega.
+              Selecionamos ofertas reais da Shopee Brasil, AliExpress, Alibaba e Banggood com
+              transparência total de preços e suporte humanizado pelo WhatsApp.
             </p>
           </div>
 
@@ -541,11 +549,11 @@ export function StorefrontClient({
                 1
               </span>
               <h3 className="mt-3 text-base font-bold text-slate-900">
-                Escolha e finalize com Pix
+                Escolha sua oferta verificada
               </h3>
               <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
-                Adicione os itens ao carrinho, preencha seu endereço e CPF (exigido para envio
-                internacional) e gere o QR Code Pix instantâneo.
+                Navegue por categorias selecionadas sem anúncios falsos — ofertas com preço real da
+                Shopee/AliExpress ou itens exclusivos da LNStore.
               </p>
             </div>
 
@@ -554,11 +562,11 @@ export function StorefrontClient({
                 2
               </span>
               <h3 className="mt-3 text-base font-bold text-slate-900">
-                Despacho pela CJ com impostos inclusos
+                Compre com segurança
               </h3>
               <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">
-                Após o comprovante no WhatsApp, liberamos o envio direto do fornecedor parceiro na
-                CJ Dropshipping sem taxas inesperadas na entrega.
+                Finalize direto na oferta parceira com proteção ao comprador ou pague aqui via Pix
+                ou Cartão de Crédito parcelado pelo Mercado Pago.
               </p>
             </div>
 

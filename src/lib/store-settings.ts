@@ -42,6 +42,7 @@ export interface ManagerSettings {
   prioritizeChinaLowCost: boolean;
   maxSourceCostUsd: number;
   blockedKeywords: string[];
+  enableCjCatalog: boolean;
   enableShopeeApi: boolean;
   enableAliExpressApi: boolean;
   enableBanggoodApi: boolean;
@@ -106,6 +107,7 @@ export function getDefaultSettings(): ManagerSettings {
     prioritizeChinaLowCost: true,
     maxSourceCostUsd: 35,
     blockedKeywords: [],
+    enableCjCatalog: false,
     enableShopeeApi: true,
     enableAliExpressApi: true,
     enableBanggoodApi: true,
@@ -274,6 +276,10 @@ function sanitizeSettings(
         : base.prioritizeChinaLowCost,
     maxSourceCostUsd: clamp(input.maxSourceCostUsd, base.maxSourceCostUsd, 0, 500),
     blockedKeywords,
+    enableCjCatalog:
+      input.enableCjCatalog !== undefined
+        ? Boolean(input.enableCjCatalog)
+        : base.enableCjCatalog,
     enableShopeeApi:
       input.enableShopeeApi !== undefined
         ? Boolean(input.enableShopeeApi)

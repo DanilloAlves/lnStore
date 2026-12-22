@@ -803,15 +803,15 @@ export function AdminDashboardClient({
               </span>
             </div>
             <div className="flex items-center justify-between">
-              <span className="text-slate-600">CJ Dropshipping (Grátis)</span>
+              <span className="text-slate-600">CJ Dropshipping (Oculta)</span>
               <span
                 className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                  data.cjConfigured
+                  form.enableCjCatalog && data.cjConfigured
                     ? "bg-emerald-100 text-emerald-800"
-                    : "bg-amber-100 text-amber-800"
+                    : "bg-slate-100 text-slate-500"
                 }`}
               >
-                {data.cjConfigured ? "Ativa" : "Demo"}
+                {form.enableCjCatalog && data.cjConfigured ? "Visível" : "Oculta na Vitrine"}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -1790,6 +1790,15 @@ export function AdminDashboardClient({
                   className="h-4 w-4 accent-emerald-600"
                 />
                 Banggood API
+              </label>
+              <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-500 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.enableCjCatalog}
+                  onChange={(e) => setForm({ ...form, enableCjCatalog: e.target.checked })}
+                  className="h-4 w-4 accent-slate-600"
+                />
+                Exibir CJ na Vitrine
               </label>
             </div>
           </div>

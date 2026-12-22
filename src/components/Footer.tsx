@@ -18,14 +18,14 @@ export function Footer() {
               </span>
             </div>
             <p className="mt-3 max-w-md text-sm text-slate-600 leading-relaxed">
-              Curadoria de produtos úteis direto dos centros de distribuição internacionais com
-              integração à CJ Dropshipping, preços transparentes em Reais, impostos inclusos e
-              acompanhamento humanizado pelo WhatsApp.
+              Curadoria de produtos úteis e ofertas verificadas da Shopee Brasil, AliExpress,
+              Alibaba e Banggood — com preços competitivos em Reais e atendimento humanizado pelo
+              WhatsApp.
             </p>
             <div className="mt-4 flex flex-wrap gap-3 text-xs font-medium text-slate-600">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1">
                 <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-                Impostos Inclusos
+                Ofertas Verificadas
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1">
                 <Truck className="h-3.5 w-3.5 text-emerald-600" />
@@ -33,7 +33,7 @@ export function Footer() {
               </span>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1">
                 <Globe className="h-3.5 w-3.5 text-emerald-600" />
-                Logística CJ Dropshipping
+                Shopee • AliExpress • Alibaba • Banggood
               </span>
             </div>
           </div>

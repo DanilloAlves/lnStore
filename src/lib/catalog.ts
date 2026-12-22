@@ -125,7 +125,7 @@ export async function getUnifiedCatalog(params: {
     );
   }
 
-  if (cfg.cjConfigured) {
+  if (cfg.cjConfigured && runtime.settings.enableCjCatalog) {
     apiTasks.push(
       searchCJProducts({
         keyword: keyword || undefined,
