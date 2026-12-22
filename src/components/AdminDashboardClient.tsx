@@ -966,7 +966,7 @@ export function AdminDashboardClient({
                     </label>
                     <input
                       type="number"
-                      step="0.5"
+                      step="0.01"
                       min="0"
                       max="30"
                       value={form.usdSpreadPercent}
@@ -1024,7 +1024,7 @@ export function AdminDashboardClient({
                   </label>
                   <input
                     type="number"
-                    step="0.5"
+                    step="0.01"
                     min="0"
                     max="100"
                     value={form.estimatedShippingUsd}
@@ -1058,7 +1058,7 @@ export function AdminDashboardClient({
                   </label>
                   <input
                     type="number"
-                    step="0.1"
+                    step="0.01"
                     min="0"
                     max="5000"
                     value={form.freeShippingThresholdBrl}
@@ -1092,8 +1092,8 @@ export function AdminDashboardClient({
                     </label>
                     <input
                       type="number"
-                      step="0.5"
-                      min="0.5"
+                      step="0.01"
+                      min="0.01"
                       value={simCustoUsd}
                       onChange={(e) => setSimCustoUsd(e.target.value)}
                       className="w-full rounded-xl border border-emerald-300 bg-white px-3.5 py-2 text-sm font-bold text-slate-950 focus:border-emerald-600 focus:outline-none"
@@ -2127,8 +2127,8 @@ export function AdminDashboardClient({
                 </label>
                 <input
                   type="number"
-                  step="0.5"
-                  min="0.5"
+                  step="0.01"
+                  min="0.01"
                   value={newSupplierCost}
                   onChange={(e) => setNewSupplierCost(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-bold"
