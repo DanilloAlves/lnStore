@@ -1,5 +1,6 @@
 import { promises as fs } from "fs";
 import path from "path";
+import Redis from "ioredis";
 import { getServerConfig, PUBLIC_CONFIG } from "./config";
 import {
   DEFAULT_PRIORITY_CATEGORY_IDS,
@@ -82,7 +83,62 @@ const LOCAL_SETTINGS_FILE = path.join(process.cwd(), ".data", "settings.json");
 
 const globalStore = globalThis as unknown as {
   __lnstoreSettingsCache?: { data: ManagerSettings; loadedAt: number };
+  __lnstoreIoRedis?: Redis;
+  __lnstoreIoRedisUrl?: string;
 };
+
+/**
+ * Detecta conexão Redis TCP nativa (ex.: Redis Free 30MB na Vercel -> REDIS_URL=redis://...)
+ */
+function getTcpRedisUrl(): string | null {
+  const direct =
+    process.env.REDIS_URL?.trim() ||
+    process.env.KV_URL?.trim() ||
+    process.env.STORAGE_REDIS_URL?.trim() ||
+    "";
+  if (direct.startsWith("redis://") || direct.startsWith("rediss://")) {
+    return direct;
+  }
+
+  for (const [key, val] of Object.entries(process.env)) {
+    if (
+      (key.endsWith("_REDIS_URL") || key.endsWith("_KV_URL")) &&
+      val &&
+      (val.trim().startsWith("redis://") || val.trim().startsWith("rediss://"))
+    ) {
+      return val.trim();
+    }
+  }
+  return null;
+}
+
+function getTcpRedisClient(): Redis | null {
+  const url = getTcpRedisUrl();
+  if (!url) return null;
+
+  if (
+    globalStore.__lnstoreIoRedis &&
+    globalStore.__lnstoreIoRedisUrl === url &&
+    globalStore.__lnstoreIoRedis.status !== "end"
+  ) {
+    return globalStore.__lnstoreIoRedis;
+  }
+
+  const client = new Redis(url, {
+    maxRetriesPerRequest: 2,
+    connectTimeout: 5000,
+    enableOfflineQueue: true,
+    tls: url.startsWith("rediss://") ? {} : undefined,
+  });
+
+  client.on("error", (err) => {
+    console.warn("Aviso Redis TCP:", err.message);
+  });
+
+  globalStore.__lnstoreIoRedis = client;
+  globalStore.__lnstoreIoRedisUrl = url;
+  return client;
+}
 
 function getRedisCredentials(): { url: string; token: string } | null {
   const url =
@@ -369,6 +425,38 @@ function sanitizeSettings(
   };
 }
 
+async function readFromTcpRedis(): Promise<ManagerSettings | null> {
+  const client = getTcpRedisClient();
+  if (!client) return null;
+
+  try {
+    const raw = await client.get(REDIS_KEY);
+    if (!raw) return null;
+    let parsed: unknown = JSON.parse(raw);
+    if (typeof parsed === "string") {
+      parsed = JSON.parse(parsed);
+    }
+    if (!parsed || typeof parsed !== "object") return null;
+    return sanitizeSettings(parsed as Partial<ManagerSettings>, getDefaultSettings());
+  } catch (err) {
+    console.warn("Falha ao ler do Redis TCP:", err);
+    return null;
+  }
+}
+
+async function writeToTcpRedis(settings: ManagerSettings): Promise<boolean> {
+  const client = getTcpRedisClient();
+  if (!client) return false;
+
+  try {
+    await client.set(REDIS_KEY, JSON.stringify(settings));
+    return true;
+  } catch (err) {
+    console.warn("Falha ao gravar no Redis TCP:", err);
+    return false;
+  }
+}
+
 async function readFromRedis(): Promise<ManagerSettings | null> {
   const creds = getRedisCredentials();
   if (!creds) return null;
@@ -443,21 +531,26 @@ async function writeToLocalFile(settings: ManagerSettings): Promise<boolean> {
 }
 
 export function detectStorageBackend(): StorageBackend {
-  if (getRedisCredentials()) return "redis";
+  if (getTcpRedisUrl() || getRedisCredentials()) return "redis";
   if (process.env.VERCEL === "1") return "memory";
   return "file";
 }
 
 export async function getManagerSettings(forceReload = false): Promise<ManagerSettings> {
-  const hasRedis = Boolean(getRedisCredentials());
+  const hasTcpRedis = Boolean(getTcpRedisUrl());
+  const hasRestRedis = Boolean(getRedisCredentials());
+  const hasAnyRedis = hasTcpRedis || hasRestRedis;
   const cached = globalStore.__lnstoreSettingsCache;
   // Quando Redis está ativo, sempre lê fresco da nuvem para refletir edições do /admin na hora
-  if (!forceReload && !hasRedis && cached && Date.now() - cached.loadedAt < 3_000) {
+  if (!forceReload && !hasAnyRedis && cached && Date.now() - cached.loadedAt < 3_000) {
     return cached.data;
   }
 
   let loaded: ManagerSettings | null = null;
-  if (hasRedis) {
+  if (hasTcpRedis) {
+    loaded = await readFromTcpRedis();
+  }
+  if (!loaded && hasRestRedis) {
     loaded = await readFromRedis();
   }
   if (!loaded && process.env.VERCEL !== "1") {
@@ -481,7 +574,10 @@ export async function saveManagerSettings(
 
   let backend: StorageBackend = "memory";
 
-  if (getRedisCredentials()) {
+  if (getTcpRedisUrl()) {
+    const ok = await writeToTcpRedis(merged);
+    if (ok) backend = "redis";
+  } else if (getRedisCredentials()) {
     const ok = await writeToRedis(merged);
     if (ok) backend = "redis";
   } else if (process.env.VERCEL !== "1") {
