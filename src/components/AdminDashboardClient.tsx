@@ -2143,7 +2143,7 @@ export function AdminDashboardClient({
             {form.customSupplierProducts.length > 0 && (
               <div className="mt-4 space-y-2.5">
                 <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Produtos Banggood / 1688.com na Vitrine ({form.customSupplierProducts.length})
+                  Seus Produtos Publicados na Vitrine ({form.customSupplierProducts.length})
                 </h4>
                 {form.customSupplierProducts.map((item) => (
                   <div
@@ -2154,7 +2154,7 @@ export function AdminDashboardClient({
                       <img
                         src={item.imagem}
                         alt={item.titulo}
-                        className="h-11 w-11 rounded-lg object-cover bg-white border border-slate-200 shrink-0"
+                        className="h-12 w-12 rounded-lg object-cover bg-white border border-slate-200 shrink-0"
                       />
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
@@ -2164,7 +2164,7 @@ export function AdminDashboardClient({
                               : item.fonte === "aliexpress"
                                 ? "AliExpress"
                                 : item.fonte === "1688"
-                                  ? "1688.com"
+                                  ? "Alibaba / 1688"
                                   : "Banggood"}
                           </span>
                           <span className="font-bold text-slate-900 truncate">{item.titulo}</span>
@@ -2178,7 +2178,15 @@ export function AdminDashboardClient({
                                 ? `¥ ${item.custoOriginal.toFixed(2)}`
                                 : `US$ ${item.custoOriginal.toFixed(2)}`}
                           </strong>
-                          {item.modoAfiliado ? " (Link Afiliado)" : " (Revenda)"}
+                          {item.modoAfiliado ? " (Link Afiliado • preço direto)" : " (Revenda)"}
+                          {" • "}
+                          <Link
+                            href={`/produto/${encodeURIComponent(item.id)}`}
+                            target="_blank"
+                            className="font-semibold text-sky-700 underline"
+                          >
+                            Ver na vitrine
+                          </Link>
                           {item.fornecedorUrl && (
                             <>
                               {" • "}

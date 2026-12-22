@@ -15,7 +15,6 @@ import {
 } from "./banggood-client";
 import { getCJProductById, searchCJProducts } from "./cj-client";
 import { getServerConfig } from "./config";
-import { getDemoProductById, getDemoProducts } from "./demo-catalog";
 import {
   getShopeeProductById,
   isShopeeConfigured,
@@ -182,14 +181,9 @@ export async function getUnifiedCatalog(params: {
     }
   }
 
-  // 3. Fallback para catálogo demo local se ainda não houver produtos reais carregados
-  if (combined.length === 0) {
-    const demo = getDemoProducts(runtime);
-    combined.push(...demo);
-    fontesAtivas.add("demo");
-  }
+  // 3. Sem fallback demo: exibe apenas produtos reais cadastrados ou vindos das APIs ativas
 
-  // 4. Prioriza produtos curados e de menor preço (Shopee / AliExpress / 1688 / CJ China)
+  // 4. Prioriza produtos curados e de menor preço (Shopee / AliExpress / 1688 / Banggood)
   if (runtime.settings.prioritizeChinaLowCost && combined.length > 1) {
     const curatedSet = new Set([
       ...runtime.settings.cjCuratedPids,
@@ -278,13 +272,9 @@ export async function getUnifiedProductById(
     }
   }
 
-  // 6. Produtos demo locais
-  const demo = getDemoProductById(idOrSku, runtime);
-  if (demo) return demo;
-
-  // 7. Produto real na CJ Dropshipping
+  // 6. Produto real na CJ Dropshipping (se catálogo CJ estiver ativo)
   const cfg = getServerConfig();
-  if (cfg.cjConfigured) {
+  if (cfg.cjConfigured && runtime.settings.enableCjCatalog) {
     try {
       const cjProd = await getCJProductById(idOrSku, runtime);
       if (cjProd) return { ...cjProd, fornecedorNome: "CJ Dropshipping" };

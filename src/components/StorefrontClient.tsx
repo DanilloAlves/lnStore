@@ -36,8 +36,8 @@ const SOURCE_LABELS: Record<CatalogSource, string> = {
   aliexpress: "AliExpress",
   cj: "CJ Dropshipping",
   banggood: "Banggood",
-  "1688": "1688.com",
-  demo: "Catálogo Curado • Modo Demo",
+  "1688": "Alibaba / 1688",
+  demo: "Vitrine em Curadoria",
 };
 
 export function StorefrontClient({
@@ -359,22 +359,37 @@ export function StorefrontClient({
         {/* Grade de produtos */}
         {displayedProducts.length === 0 ? (
           <div className="mt-8 rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-            <p className="text-base font-bold text-slate-900">
-              Nenhum produto encontrado para &ldquo;{searchTerm}&rdquo;
-            </p>
-            <p className="mt-1 text-sm text-slate-500">
-              Tente limpar os filtros ou buscar por outro termo.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearchTerm("");
-                setSelectedCategory("Todas");
-              }}
-              className="mt-4 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 cursor-pointer"
-            >
-              Limpar filtros
-            </button>
+            {searchTerm.trim() || selectedCategory !== "Todas" ? (
+              <>
+                <p className="text-base font-bold text-slate-900">
+                  Nenhum produto encontrado para &ldquo;{searchTerm || selectedCategory}&rdquo;
+                </p>
+                <p className="mt-1 text-sm text-slate-500">
+                  Tente limpar os filtros ou buscar por outro termo.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchTerm("");
+                    setSelectedCategory("Todas");
+                  }}
+                  className="mt-4 rounded-xl bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 cursor-pointer"
+                >
+                  Limpar filtros
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="text-base font-bold text-slate-900">
+                  Novas ofertas sendo selecionadas!
+                </p>
+                <p className="mx-auto mt-1.5 max-w-md text-sm text-slate-500">
+                  Nossa vitrine exibe apenas produtos reais verificados pela nossa curadoria. Em
+                  instantes novos achados da Shopee, AliExpress, Alibaba e Banggood estarão
+                  disponíveis aqui.
+                </p>
+              </>
+            )}
           </div>
         ) : (
           <div className="mt-6 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
