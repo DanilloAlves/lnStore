@@ -67,37 +67,43 @@ async function tryAffiliateToken(
 
   const url = `https://affapi.banggood.com/getAccessToken?api_key=${encodeURIComponent(apiKey)}&noncestr=${encodeURIComponent(noncestr)}&timestamp=${encodeURIComponent(timestamp)}&signature=${encodeURIComponent(signature)}`;
 
-  const resp = await fetch(url, {
-    cache: "no-store",
-    signal: AbortSignal.timeout(7000),
-  });
-  const json = (await resp.json().catch(() => ({}))) as {
-    code?: number;
-    msg?: string;
-    message?: string;
-    access_token?: string;
-    expires_in?: number;
-    result?: { access_token?: string; expires_in?: number };
-    data?: { access_token?: string; expires_in?: number };
-  };
+  try {
+    const resp = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(7000),
+    });
+    const json = (await resp.json().catch(() => ({}))) as {
+      code?: number;
+      msg?: string;
+      message?: string;
+      access_token?: string;
+      expires_in?: number;
+      result?: { access_token?: string; expires_in?: number };
+      data?: { access_token?: string; expires_in?: number };
+    };
 
-  const token =
-    json.access_token || json.result?.access_token || json.data?.access_token;
-  if (token) {
+    const token =
+      json.access_token || json.result?.access_token || json.data?.access_token;
+    if (token) {
+      return {
+        token,
+        expiresInSec: Number(
+          json.expires_in || json.result?.expires_in || json.data?.expires_in || 7000
+        ),
+      };
+    }
+
     return {
-      token,
-      expiresInSec: Number(
-        json.expires_in || json.result?.expires_in || json.data?.expires_in || 7000
-      ),
+      error:
+        json.msg ||
+        json.message ||
+        `affapi retornou HTTP ${resp.status} (code: ${json.code ?? "?"})`,
+    };
+  } catch (err) {
+    return {
+      error: err instanceof Error ? err.message : "falha de conexão em affapi.banggood.com",
     };
   }
-
-  return {
-    error:
-      json.msg ||
-      json.message ||
-      `affapi retornou HTTP ${resp.status} (code: ${json.code ?? "?"})`,
-  };
 }
 
 /**
@@ -108,33 +114,39 @@ async function tryDropshipToken(
   appSecret: string
 ): Promise<{ token: string; expiresInSec: number } | { error: string }> {
   const url = `https://api.banggood.com/getAccessToken?app_id=${encodeURIComponent(appId)}&app_secret=${encodeURIComponent(appSecret)}`;
-  const resp = await fetch(url, {
-    cache: "no-store",
-    signal: AbortSignal.timeout(7000),
-  });
-  const json = (await resp.json().catch(() => ({}))) as {
-    code?: number;
-    msg?: string;
-    message?: string;
-    access_token?: string;
-    expires_in?: number;
-    data?: { access_token?: string; expires_in?: number };
-  };
+  try {
+    const resp = await fetch(url, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(7000),
+    });
+    const json = (await resp.json().catch(() => ({}))) as {
+      code?: number;
+      msg?: string;
+      message?: string;
+      access_token?: string;
+      expires_in?: number;
+      data?: { access_token?: string; expires_in?: number };
+    };
 
-  const token = json.access_token || json.data?.access_token;
-  if (token) {
+    const token = json.access_token || json.data?.access_token;
+    if (token) {
+      return {
+        token,
+        expiresInSec: Number(json.expires_in || json.data?.expires_in || 7000),
+      };
+    }
+
     return {
-      token,
-      expiresInSec: Number(json.expires_in || json.data?.expires_in || 7000),
+      error:
+        json.msg ||
+        json.message ||
+        `api retornou HTTP ${resp.status} (code: ${json.code ?? "?"})`,
+    };
+  } catch (err) {
+    return {
+      error: err instanceof Error ? err.message : "falha de conexão em api.banggood.com",
     };
   }
-
-  return {
-    error:
-      json.msg ||
-      json.message ||
-      `api retornou HTTP ${resp.status} (code: ${json.code ?? "?"})`,
-  };
 }
 
 async function getBanggoodSession(): Promise<{
