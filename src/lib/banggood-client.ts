@@ -9,7 +9,21 @@ interface BanggoodTokenCache {
   expiresAt: number;
 }
 
-let bgTokenCache: BanggoodTokenCache | null = null;
+interface BanggoodCategory {
+  cat_id: string;
+  cat_name: string;
+  parent_id?: string;
+}
+
+interface BanggoodCategoryCache {
+  categories: BanggoodCategory[];
+  fetchedAt: number;
+}
+
+const globalBg = globalThis as unknown as {
+  __lnstoreBgToken?: BanggoodTokenCache;
+  __lnstoreBgCats?: BanggoodCategoryCache;
+};
 
 export function isBanggoodConfigured(): boolean {
   return Boolean(
@@ -26,14 +40,15 @@ async function getBanggoodAccessToken(): Promise<string | null> {
   const appSecret = process.env.BANGGOOD_APP_SECRET?.trim();
   if (!appId || !appSecret) return null;
 
-  if (bgTokenCache && Date.now() < bgTokenCache.expiresAt - 60_000) {
-    return bgTokenCache.token;
+  const cached = globalBg.__lnstoreBgToken;
+  if (cached && Date.now() < cached.expiresAt - 60_000) {
+    return cached.token;
   }
 
   const url = `https://api.banggood.com/getAccessToken?app_id=${encodeURIComponent(appId)}&app_secret=${encodeURIComponent(appSecret)}`;
-  const resp = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(6000) });
+  const resp = await fetch(url, { cache: "no-store", signal: AbortSignal.timeout(7000) });
   if (!resp.ok) {
-    throw new Error(`Banggood API retornou HTTP ${resp.status} ao obter token.`);
+    throw new Error(`Banggood getAccessToken retornou HTTP ${resp.status}.`);
   }
 
   const json = (await resp.json()) as {
@@ -41,18 +56,90 @@ async function getBanggoodAccessToken(): Promise<string | null> {
     access_token?: string;
     expires_in?: number;
     msg?: string;
+    message?: string;
+    data?: { access_token?: string; expires_in?: number };
   };
 
-  if (!json.access_token) {
-    throw new Error(json.msg || "Banggood não retornou access_token válido.");
+  const token = json.access_token || json.data?.access_token;
+  if (!token) {
+    throw new Error(
+      json.msg ||
+        json.message ||
+        `Banggood não retornou access_token (code: ${json.code ?? "desconhecido"}).`
+    );
   }
 
-  bgTokenCache = {
-    token: json.access_token,
-    expiresAt: Date.now() + (Number(json.expires_in) || 7000) * 1000,
+  const expiresInSec = Number(json.expires_in || json.data?.expires_in || 7000);
+  globalBg.__lnstoreBgToken = {
+    token,
+    expiresAt: Date.now() + expiresInSec * 1000,
   };
-  return bgTokenCache.token;
+  return token;
 }
+
+/**
+ * Busca a árvore de categorias reais da Banggood (/category/getCategoryList)
+ * com cache em memória de 1 hora, filtrando conteúdo adulto.
+ */
+async function getBanggoodCategories(
+  token: string,
+  extraBlocked: string[]
+): Promise<BanggoodCategory[]> {
+  const cached = globalBg.__lnstoreBgCats;
+  if (cached && Date.now() - cached.fetchedAt < 60 * 60 * 1000) {
+    return cached.categories;
+  }
+
+  try {
+    const resp = await fetch(
+      `https://api.banggood.com/category/getCategoryList?access_token=${encodeURIComponent(token)}&page=1&lang=en`,
+      {
+        headers: { Authorization: `Bearer ${token}` },
+        cache: "no-store",
+        signal: AbortSignal.timeout(6500),
+      }
+    );
+    if (!resp.ok) return [];
+    const json = (await resp.json()) as {
+      cat_list?: Array<Record<string, unknown>>;
+      data?: { cat_list?: Array<Record<string, unknown>> };
+    };
+    const raw = json.cat_list || json.data?.cat_list || [];
+    const parsed: BanggoodCategory[] = raw
+      .map((c) => ({
+        cat_id: String(c.cat_id || c.id || ""),
+        cat_name: String(c.cat_name || c.name || ""),
+        parent_id: c.parent_id ? String(c.parent_id) : undefined,
+      }))
+      .filter(
+        (c) =>
+          Boolean(c.cat_id) &&
+          Boolean(c.cat_name) &&
+          !isBlockedProductContent([c.cat_name], extraBlocked)
+      );
+
+    if (parsed.length > 0) {
+      globalBg.__lnstoreBgCats = {
+        categories: parsed,
+        fetchedAt: Date.now(),
+      };
+    }
+    return parsed;
+  } catch {
+    return [];
+  }
+}
+
+const PRESET_TO_BG_CATEGORY_HINTS: Record<string, RegExp> = {
+  automotivo: /(auto|car|motor|vehicle)/i,
+  "casa-organizacao": /(home|garden|storage|kitchen|house)/i,
+  "ferramentas-garagem": /(tool|industrial|hardware|drill|measure)/i,
+  "iluminacao-smart": /(light|led|lamp|smart home)/i,
+  "tech-escritorio": /(computer|office|electronic|phone|accessor)/i,
+  "cozinha-pratica": /(kitchen|dining|appliance|home)/i,
+  "pet-shop": /(pet|dog|cat)/i,
+  "esporte-bem-estar": /(sport|outdoor|fitness|health)/i,
+};
 
 function mapBanggoodItemToProduct(
   item: Record<string, unknown>,
@@ -65,15 +152,18 @@ function mapBanggoodItemToProduct(
     runtime.settings.cjCuratedOverrides[pid] ||
     runtime.settings.cjCuratedOverrides[rawId];
 
-  const sku = String(item.sku || pid);
+  const sku = String(item.sku || item.product_sku || pid);
   const titulo =
     override?.tituloPt ||
-    String(item.product_name || item.title || "Produto Banggood");
+    String(item.product_title || item.product_name || item.title || "Produto Banggood");
   const categoria =
     override?.categoriaPt ||
     forcedCategoryPt ||
     String(item.cat_name || item.category_name || "Banggood");
-  const precoUsd = parseCJPriceUsd(item.product_price ?? item.price ?? 10);
+
+  const precoUsd = parseCJPriceUsd(
+    item.shop_price ?? item.product_price ?? item.price ?? item.market_price ?? 10
+  );
   const pricing = calcularPrecoBrasil(precoUsd, {
     cotacaoUsdBrl: runtime.exchangeRate.cotacaoEfetiva,
     freteEstimadoUsd: runtime.settings.estimatedShippingUsd,
@@ -87,7 +177,9 @@ function mapBanggoodItemToProduct(
       if (typeof img === "string" && img.startsWith("http")) imgList.push(img);
     }
   }
-  const mainImg = String(item.img || item.image || item.product_img || "");
+  const mainImg = String(
+    item.main_image || item.img || item.image || item.product_img || ""
+  );
   if (mainImg.startsWith("http") && !imgList.includes(mainImg)) {
     imgList.unshift(mainImg);
   }
@@ -146,7 +238,7 @@ function mapBanggoodItemToProduct(
     categoria,
     descricaoCurta:
       override?.descricaoPt ||
-      "Importado via Banggood Dropshipping (Armazém China) com rastreio internacional e impostos inclusos.",
+      "Importado via Banggood (Armazém China) com envio rastreado e impostos inclusos.",
     descricaoCompleta:
       override?.descricaoPt ||
       String(item.description || "") ||
@@ -154,7 +246,7 @@ function mapBanggoodItemToProduct(
     especificacoes: [
       `Fornecedor: Banggood (${pid})`,
       `SKU: ${sku}`,
-      "Armazém China (CN) • Impostos de importação inclusos",
+      "Armazém China (CN) • Envio rastreado para o Brasil",
     ],
     imagemPrincipal: imagem,
     galeria,
@@ -176,27 +268,29 @@ function mapBanggoodItemToProduct(
   };
 }
 
-async function fetchBanggoodByKeyword(params: {
-  keyword: string;
+async function fetchBanggoodList(params: {
+  token: string;
+  catId?: string;
+  keyword?: string;
   page: number;
   size: number;
   runtime: EffectiveStoreRuntime;
   forcedCategoryPt?: string;
 }): Promise<Product[]> {
-  const token = await getBanggoodAccessToken();
-  if (!token) return [];
-
   const { prioritizeChinaLowCost, maxSourceCostUsd, blockedKeywords } =
     params.runtime.settings;
 
   const search = new URLSearchParams({
-    access_token: token,
-    page: String(params.page),
+    access_token: params.token,
+    page: String(Math.max(1, params.page)),
     page_size: String(Math.min(params.size, 30)),
     lang: "en",
     currency: "USD",
   });
-  if (params.keyword.trim()) {
+  if (params.catId) {
+    search.set("cat_id", params.catId);
+  }
+  if (params.keyword?.trim()) {
     search.set("keyword", params.keyword.trim());
   }
   if (prioritizeChinaLowCost) {
@@ -206,22 +300,41 @@ async function fetchBanggoodByKeyword(params: {
   const resp = await fetch(
     `https://api.banggood.com/product/getProductList?${search.toString()}`,
     {
-      headers: { Authorization: `Bearer ${token}` },
+      headers: { Authorization: `Bearer ${params.token}` },
       next: { revalidate: 180 },
-      signal: AbortSignal.timeout(7000),
+      signal: AbortSignal.timeout(8000),
     }
   );
 
   if (!resp.ok) {
-    throw new Error(`Banggood API retornou HTTP ${resp.status}`);
+    throw new Error(`Banggood getProductList retornou HTTP ${resp.status}`);
   }
 
   const json = (await resp.json()) as {
+    code?: number;
+    msg?: string;
+    message?: string;
     product_list?: Array<Record<string, unknown>>;
-    data?: { product_list?: Array<Record<string, unknown>> };
+    data?: {
+      product_list?: Array<Record<string, unknown>>;
+      list?: Array<Record<string, unknown>>;
+    };
   };
 
-  const rawItems = json.product_list || json.data?.product_list || [];
+  if (
+    typeof json.code === "number" &&
+    json.code !== 0 &&
+    json.code !== 200 &&
+    !json.product_list &&
+    !json.data?.product_list
+  ) {
+    throw new Error(
+      json.msg || json.message || `Banggood retornou erro código ${json.code}`
+    );
+  }
+
+  const rawItems =
+    json.product_list || json.data?.product_list || json.data?.list || [];
 
   const filtered = rawItems
     .filter((item) => {
@@ -229,8 +342,11 @@ async function fetchBanggoodByKeyword(params: {
       if (!id) return false;
       const blocked = isBlockedProductContent(
         [
-          String(item.product_name || item.title || ""),
-          String(item.cat_name || item.category_name || ""),
+          String(item.product_title || ""),
+          String(item.product_name || ""),
+          String(item.title || ""),
+          String(item.cat_name || ""),
+          String(item.category_name || ""),
           String(item.description || ""),
         ],
         blockedKeywords || []
@@ -270,11 +386,14 @@ export async function getBanggoodProductById(
 
   const json = (await resp.json()) as Record<string, unknown>;
   const item = (json.data as Record<string, unknown> | undefined) || json;
-  if (!item || (!item.product_id && !item.product_name)) return null;
+  if (!item || (!item.product_id && !item.product_name && !item.product_title)) {
+    return null;
+  }
 
   if (
     isBlockedProductContent(
       [
+        String(item.product_title || ""),
         String(item.product_name || ""),
         String(item.cat_name || ""),
         String(item.description || ""),
@@ -285,12 +404,17 @@ export async function getBanggoodProductById(
     return null;
   }
 
-  return mapBanggoodItemToProduct({ ...item, product_id: item.product_id || cleanId }, runtime);
+  return mapBanggoodItemToProduct(
+    { ...item, product_id: item.product_id || cleanId },
+    runtime
+  );
 }
 
 /**
- * Busca produtos na Banggood Dropshipping API seguindo a mesma lógica da CJ:
- * busca livre, IDs curados e Categorias Prioritárias com filtro anti-sexshop e armazém CN.
+ * Busca produtos na Banggood Dropshipping API:
+ * - Busca livre: tenta por keyword e, se vazio, filtra sobre categorias oficiais.
+ * - Vitrine automática: consulta /category/getCategoryList para pegar cat_id reais das
+ *   Categorias Prioritárias do gestor e puxa os produtos com /product/getProductList.
  */
 export async function searchBanggoodProducts(params: {
   keyword?: string;
@@ -301,22 +425,47 @@ export async function searchBanggoodProducts(params: {
 }): Promise<Product[]> {
   if (!isBanggoodConfigured()) return [];
 
-  const { runtime, keyword, page = 1, size = 10, ignoreCurated = false } = params;
+  const { runtime, keyword, page = 1, size = 24, ignoreCurated = false } = params;
   const extraBlocked = runtime.settings.blockedKeywords || [];
+  const token = await getBanggoodAccessToken();
+  if (!token) return [];
 
   if (keyword?.trim()) {
     if (isBlockedProductContent([keyword], extraBlocked)) return [];
-    return fetchBanggoodByKeyword({
+    const byKeyword = await fetchBanggoodList({
+      token,
       keyword: keyword.trim(),
       page,
       size,
       runtime,
     });
+    if (byKeyword.length > 0) return byKeyword;
+
+    // Fallback: se a conta Banggood exigir cat_id, busca nas categorias correspondentes e filtra pelo termo
+    const cats = await getBanggoodCategories(token, extraBlocked);
+    const qLower = keyword.toLowerCase();
+    const matchedCat =
+      cats.find((c) => c.cat_name.toLowerCase().includes(qLower)) || cats[0];
+    if (matchedCat) {
+      const catItems = await fetchBanggoodList({
+        token,
+        catId: matchedCat.cat_id,
+        page,
+        size: 30,
+        runtime,
+      });
+      const narrowed = catItems.filter((p) =>
+        p.titulo.toLowerCase().includes(qLower)
+      );
+      return narrowed.length > 0 ? narrowed : catItems.slice(0, size);
+    }
+    return [];
   }
 
   const combined: Product[] = [];
   const seen = new Set<string>();
 
+  // 1. IDs curados da Banggood
   const curatedIds = runtime.settings.curatedBanggoodIds || [];
   if (!ignoreCurated && curatedIds.length > 0) {
     const settled = await Promise.allSettled(
@@ -333,34 +482,83 @@ export async function searchBanggoodProducts(params: {
     }
   }
 
+  // 2. Mapeia as Categorias Prioritárias do gestor para cat_id reais da Banggood
+  const bgCategories = await getBanggoodCategories(token, extraBlocked);
   const priorityIds = runtime.settings.priorityCategories;
-  if (priorityIds.length > 0) {
-    const perCat = Math.max(2, Math.ceil(size / priorityIds.length));
-    const settled = await Promise.allSettled(
-      priorityIds.map(async (catId) => {
-        const preset = getPresetById(catId);
-        if (!preset) return [];
-        const items = await fetchBanggoodByKeyword({
-          keyword: preset.cjKeywords[0] || "car organizer",
-          page,
-          size: perCat + 3,
-          runtime,
-          forcedCategoryPt: preset.nomePt,
-        });
-        return items.slice(0, perCat);
-      })
-    );
+  const selectedTargets: Array<{ catId?: string; keyword?: string; nomePt: string }> = [];
 
-    for (const res of settled) {
-      if (res.status === "fulfilled") {
-        for (const prod of res.value) {
-          if (!seen.has(prod.id)) {
-            seen.add(prod.id);
-            combined.push(prod);
-          }
-        }
+  if (bgCategories.length > 0 && priorityIds.length > 0) {
+    for (const presetId of priorityIds) {
+      const preset = getPresetById(presetId);
+      if (!preset) continue;
+      const hintRx = PRESET_TO_BG_CATEGORY_HINTS[presetId];
+      const match = hintRx
+        ? bgCategories.find((c) => hintRx.test(c.cat_name))
+        : undefined;
+      if (match) {
+        selectedTargets.push({ catId: match.cat_id, nomePt: preset.nomePt });
       }
     }
+    // Se nenhum preset casou pelo nome, pega as 3 primeiras categorias seguras da Banggood
+    if (selectedTargets.length === 0) {
+      for (const c of bgCategories.slice(0, 3)) {
+        selectedTargets.push({ catId: c.cat_id, nomePt: c.cat_name });
+      }
+    }
+  } else if (priorityIds.length > 0) {
+    for (const presetId of priorityIds) {
+      const preset = getPresetById(presetId);
+      if (!preset) continue;
+      selectedTargets.push({
+        keyword: preset.cjKeywords[0] || "car organizer",
+        nomePt: preset.nomePt,
+      });
+    }
+  }
+
+  if (selectedTargets.length === 0) {
+    const direct = await fetchBanggoodList({
+      token,
+      page,
+      size,
+      runtime,
+    });
+    return direct;
+  }
+
+  const perTarget = Math.max(6, Math.ceil(size / selectedTargets.length));
+  let firstError: Error | null = null;
+
+  const settled = await Promise.allSettled(
+    selectedTargets.map(async (target) => {
+      const items = await fetchBanggoodList({
+        token,
+        catId: target.catId,
+        keyword: target.keyword,
+        page,
+        size: perTarget + 4,
+        runtime,
+        forcedCategoryPt: target.nomePt,
+      });
+      return items.slice(0, perTarget);
+    })
+  );
+
+  for (const res of settled) {
+    if (res.status === "fulfilled") {
+      for (const prod of res.value) {
+        if (!seen.has(prod.id)) {
+          seen.add(prod.id);
+          combined.push(prod);
+        }
+      }
+    } else if (!firstError && res.reason instanceof Error) {
+      firstError = res.reason;
+    }
+  }
+
+  if (combined.length === 0 && firstError) {
+    throw firstError;
   }
 
   return combined.slice(0, Math.max(size, curatedIds.length));
@@ -405,9 +603,12 @@ export async function createBanggoodOrder(params: {
     order_id?: string;
     data?: { order_id?: string };
     msg?: string;
+    message?: string;
   };
   if (!resp.ok || (!json.order_id && !json.data?.order_id)) {
-    throw new Error(json.msg || `Banggood importOrder retornou HTTP ${resp.status}`);
+    throw new Error(
+      json.msg || json.message || `Banggood importOrder retornou HTTP ${resp.status}`
+    );
   }
   return { banggoodOrderId: String(json.order_id || json.data?.order_id) };
 }
