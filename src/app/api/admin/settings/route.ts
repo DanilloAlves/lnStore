@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { is1688Configured } from "@/lib/1688-client";
 import { isAdminAuthenticated, getAdminPasswordConfig } from "@/lib/admin-auth";
@@ -52,6 +53,8 @@ export async function PUT(req: NextRequest) {
   try {
     const body = (await req.json()) as Partial<ManagerSettings>;
     const saved = await saveManagerSettings(body);
+    revalidatePath("/");
+    revalidatePath("/api/produtos");
     const runtime = await getEffectiveStoreRuntime({
       forceRefreshRate: true,
       forceReloadSettings: false,

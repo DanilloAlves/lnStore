@@ -86,13 +86,38 @@ const globalStore = globalThis as unknown as {
 
 function getRedisCredentials(): { url: string; token: string } | null {
   const url =
-    process.env.KV_REST_API_URL?.trim() || process.env.UPSTASH_REDIS_REST_URL?.trim() || "";
+    process.env.KV_REST_API_URL?.trim() ||
+    process.env.UPSTASH_REDIS_REST_URL?.trim() ||
+    process.env.STORAGE_REST_API_URL?.trim() ||
+    "";
   const token =
-    process.env.KV_REST_API_TOKEN?.trim() || process.env.UPSTASH_REDIS_REST_TOKEN?.trim() || "";
+    process.env.KV_REST_API_TOKEN?.trim() ||
+    process.env.UPSTASH_REDIS_REST_TOKEN?.trim() ||
+    process.env.STORAGE_REST_API_TOKEN?.trim() ||
+    "";
 
   if (url && token) {
     return { url: url.replace(/\/$/, ""), token };
   }
+
+  // Detecta também variáveis com prefixo customizado criado pela Vercel Marketplace (ex.: LNSTORE_KV_REST_API_URL)
+  for (const [key, val] of Object.entries(process.env)) {
+    if (key.endsWith("_REST_API_URL") && val?.trim()) {
+      const prefix = key.slice(0, -"_REST_API_URL".length);
+      const matchingToken = process.env[`${prefix}_REST_API_TOKEN`]?.trim();
+      if (matchingToken) {
+        return { url: val.trim().replace(/\/$/, ""), token: matchingToken };
+      }
+    }
+    if (key.endsWith("_REDIS_REST_URL") && val?.trim()) {
+      const prefix = key.slice(0, -"_REDIS_REST_URL".length);
+      const matchingToken = process.env[`${prefix}_REDIS_REST_TOKEN`]?.trim();
+      if (matchingToken) {
+        return { url: val.trim().replace(/\/$/, ""), token: matchingToken };
+      }
+    }
+  }
+
   return null;
 }
 
@@ -349,15 +374,27 @@ async function readFromRedis(): Promise<ManagerSettings | null> {
   if (!creds) return null;
 
   try {
-    const resp = await fetch(`${creds.url}/get/${encodeURIComponent(REDIS_KEY)}`, {
-      headers: { Authorization: `Bearer ${creds.token}` },
+    const resp = await fetch(creds.url, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${creds.token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(["GET", REDIS_KEY]),
       cache: "no-store",
     });
     if (!resp.ok) return null;
     const json = (await resp.json()) as { result?: string | null };
     if (!json.result) return null;
-    const parsed = JSON.parse(json.result) as Partial<ManagerSettings>;
-    return sanitizeSettings(parsed, getDefaultSettings());
+
+    let parsed: unknown = JSON.parse(json.result);
+    // Compatibilidade caso algum registro antigo tenha sido duplamente serializado
+    if (typeof parsed === "string") {
+      parsed = JSON.parse(parsed);
+    }
+    if (!parsed || typeof parsed !== "object") return null;
+
+    return sanitizeSettings(parsed as Partial<ManagerSettings>, getDefaultSettings());
   } catch {
     return null;
   }
@@ -368,16 +405,18 @@ async function writeToRedis(settings: ManagerSettings): Promise<boolean> {
   if (!creds) return false;
 
   try {
-    const resp = await fetch(`${creds.url}/set/${encodeURIComponent(REDIS_KEY)}`, {
+    const resp = await fetch(creds.url, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${creds.token}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify(JSON.stringify(settings)),
+      body: JSON.stringify(["SET", REDIS_KEY, JSON.stringify(settings)]),
       cache: "no-store",
     });
-    return resp.ok;
+    if (!resp.ok) return false;
+    const json = (await resp.json()) as { error?: string };
+    return !json.error;
   } catch {
     return false;
   }
@@ -410,13 +449,15 @@ export function detectStorageBackend(): StorageBackend {
 }
 
 export async function getManagerSettings(forceReload = false): Promise<ManagerSettings> {
+  const hasRedis = Boolean(getRedisCredentials());
   const cached = globalStore.__lnstoreSettingsCache;
-  if (!forceReload && cached && Date.now() - cached.loadedAt < 15_000) {
+  // Quando Redis está ativo, sempre lê fresco da nuvem para refletir edições do /admin na hora
+  if (!forceReload && !hasRedis && cached && Date.now() - cached.loadedAt < 3_000) {
     return cached.data;
   }
 
   let loaded: ManagerSettings | null = null;
-  if (getRedisCredentials()) {
+  if (hasRedis) {
     loaded = await readFromRedis();
   }
   if (!loaded && process.env.VERCEL !== "1") {

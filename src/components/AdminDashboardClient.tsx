@@ -216,10 +216,10 @@ export function AdminDashboardClient({
     setForm(null);
   };
 
-  const handleSave = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!form) return;
-
+  const saveSettingsPayload = async (
+    payloadToSave: ManagerSettings,
+    customSuccessMsg?: string
+  ) => {
     setSaving(true);
     setSaveMessage("");
     setErrorMessage("");
@@ -227,7 +227,7 @@ export function AdminDashboardClient({
       const resp = await fetch("/api/admin/settings", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(form),
+        body: JSON.stringify(payloadToSave),
       });
       const json = await resp.json();
       if (!resp.ok) {
@@ -246,13 +246,28 @@ export function AdminDashboardClient({
             }
           : prev
       );
-      setSaveMessage("Configurações salvas! A vitrine já está usando os novos valores.");
-      setTimeout(() => setSaveMessage(""), 5000);
+      if (json.isVercelWithoutPersistentStorage) {
+        setErrorMessage(
+          "Atenção: seu projeto na Vercel está sem Upstash Redis conectado! Na Vercel, a vitrine (/) roda em outro servidor isolado e NÃO enxerga o produto salvo em memória temporária. Vá na Vercel → aba Storage → Create Database → Upstash Redis → conectar ao projeto e fazer Redeploy."
+        );
+      } else {
+        setSaveMessage(
+          customSuccessMsg ||
+            "Configurações salvas! A vitrine já está exibindo as alterações."
+        );
+        setTimeout(() => setSaveMessage(""), 5000);
+      }
     } catch {
       setErrorMessage("Erro de conexão ao salvar.");
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSave = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!form) return;
+    await saveSettingsPayload(form);
   };
 
   const addPidToCurated = (
@@ -392,10 +407,12 @@ export function AdminDashboardClient({
       ativo: true,
     };
 
-    setForm({
+    const updatedForm: ManagerSettings = {
       ...form,
       customSupplierProducts: [novo, ...form.customSupplierProducts],
-    });
+    };
+
+    setForm(updatedForm);
     setNewSupplierTitle("");
     setNewSupplierImage("");
     setNewSupplierUrl("");
@@ -404,6 +421,12 @@ export function AdminDashboardClient({
     setQuickImportMsg("");
     setQuickImportErr("");
     setErrorMessage("");
+
+    // Salva automaticamente ao clicar em + Adicionar para publicar imediatamente na vitrine
+    void saveSettingsPayload(
+      updatedForm,
+      `Produto "${titulo}" adicionado e publicado na vitrine!`
+    );
   };
 
   const compressImageFileToDataUrl = (file: File) => {
@@ -502,10 +525,12 @@ export function AdminDashboardClient({
 
   const removeCustomSupplierProduct = (id: string) => {
     if (!form) return;
-    setForm({
+    const updatedForm: ManagerSettings = {
       ...form,
       customSupplierProducts: form.customSupplierProducts.filter((p) => p.id !== id),
-    });
+    };
+    setForm(updatedForm);
+    void saveSettingsPayload(updatedForm, "Produto removido da vitrine!");
   };
 
   const handleRequestSourcing1688 = async () => {
