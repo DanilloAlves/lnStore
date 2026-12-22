@@ -134,6 +134,10 @@ export function AdminDashboardClient({
   const [sourcingError, setSourcingError] = useState("");
 
   // Cadastro rápido Shopee / AliExpress / Banggood / 1688.com na vitrine
+  const [quickImportUrl, setQuickImportUrl] = useState("");
+  const [quickImporting, setQuickImporting] = useState(false);
+  const [quickImportMsg, setQuickImportMsg] = useState("");
+  const [quickImportErr, setQuickImportErr] = useState("");
   const [newSupplierSource, setNewSupplierSource] = useState<
     "shopee" | "aliexpress" | "banggood" | "1688"
   >("shopee");
@@ -395,7 +399,52 @@ export function AdminDashboardClient({
     setNewSupplierImage("");
     setNewSupplierUrl("");
     setNewSupplierDesc("");
+    setQuickImportUrl("");
+    setQuickImportMsg("");
+    setQuickImportErr("");
     setErrorMessage("");
+  };
+
+  const handleQuickImportByLink = async () => {
+    setQuickImportMsg("");
+    setQuickImportErr("");
+    const url = quickImportUrl.trim();
+    if (!url.startsWith("http")) {
+      setQuickImportErr("Cole um link completo (ex.: https://s.shopee.com.br/... ou https://shopee.com.br/...).");
+      return;
+    }
+
+    setQuickImporting(true);
+    try {
+      const resp = await fetch("/api/admin/import-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      const json = await resp.json();
+      if (!resp.ok) {
+        setQuickImportErr(json.error || "Não foi possível ler este link.");
+        return;
+      }
+
+      const d = json.dados;
+      if (d) {
+        setNewSupplierSource(d.fornecedor);
+        setNewSupplierCurrency(d.moeda);
+        if (d.titulo) setNewSupplierTitle(d.titulo);
+        if (d.categoria) setNewSupplierCategory(d.categoria);
+        if (d.preco) setNewSupplierCost(String(d.preco));
+        if (d.imagem) setNewSupplierImage(d.imagem);
+        if (d.descricao) setNewSupplierDesc(d.descricao);
+        setNewSupplierUrl(d.linkOriginal || url);
+        setNewSupplierAffiliate(Boolean(d.modoAfiliadoSugerido));
+      }
+      setQuickImportMsg(json.aviso || "Dados preenchidos automaticamente!");
+    } catch {
+      setQuickImportErr("Erro de conexão ao analisar o link.");
+    } finally {
+      setQuickImporting(false);
+    }
   };
 
   const removeCustomSupplierProduct = (id: string) => {
@@ -1863,11 +1912,74 @@ export function AdminDashboardClient({
               Publicar Produto Shopee, AliExpress, Banggood ou 1688.com direto na Vitrine (Grátis)
             </h3>
             <p className="mt-0.5 text-xs text-slate-500">
-              Cadastre ofertas em Reais (BRL), Dólar (USD) ou Yuan (CNY ¥). Para Shopee/AliExpress,
-              marque &ldquo;Link de Afiliado&rdquo; se quiser manter o preço promocional original e ganhar comissão.
+              Cole o link de afiliado ou do produto abaixo para preencher automaticamente título,
+              foto, categoria e preço — depois só confira e clique em <strong>+ Adicionar</strong>.
             </p>
 
-            <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+            {/* Barra de Importação Automática por Link */}
+            <div className="mt-3 rounded-2xl border border-orange-200 bg-orange-50/50 p-4">
+              <label className="block text-xs font-bold text-slate-800 mb-1.5">
+                Importação Rápida por Link (cole seu link da Shopee, AliExpress, Alibaba ou Banggood)
+              </label>
+              <div className="flex flex-col sm:flex-row gap-2">
+                <input
+                  type="url"
+                  value={quickImportUrl}
+                  onChange={(e) => setQuickImportUrl(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleQuickImportByLink();
+                    }
+                  }}
+                  placeholder="https://s.shopee.com.br/... ou https://shopee.com.br/..."
+                  className="flex-1 rounded-xl border border-orange-200 bg-white px-3.5 py-2.5 text-xs focus:border-orange-500 focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={handleQuickImportByLink}
+                  disabled={quickImporting}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-orange-600 px-5 py-2.5 text-xs font-bold text-white transition hover:bg-orange-700 disabled:opacity-60 cursor-pointer shrink-0"
+                >
+                  {quickImporting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Puxando dados...
+                    </>
+                  ) : (
+                    <>
+                      <Link2 className="h-3.5 w-3.5" />
+                      Puxar Dados do Link
+                    </>
+                  )}
+                </button>
+              </div>
+              {quickImportMsg && (
+                <p className="mt-2 text-xs font-semibold text-emerald-800">{quickImportMsg}</p>
+              )}
+              {quickImportErr && (
+                <p className="mt-2 text-xs font-semibold text-rose-700">{quickImportErr}</p>
+              )}
+              {newSupplierImage && (
+                <div className="mt-3 flex items-center gap-3 rounded-xl bg-white p-2.5 border border-orange-100">
+                  <img
+                    src={newSupplierImage}
+                    alt="Prévia do produto"
+                    className="h-14 w-14 rounded-lg object-cover bg-slate-100 shrink-0"
+                  />
+                  <div className="min-w-0 text-xs">
+                    <p className="font-bold text-slate-900 truncate">
+                      {newSupplierTitle || "Prévia da foto detectada"}
+                    </p>
+                    <p className="text-[11px] text-slate-500">
+                      Foto carregada automaticamente — confira o preço abaixo e clique em + Adicionar.
+                    </p>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">
                   Fornecedor

@@ -1,0 +1,361 @@
+import { NextRequest, NextResponse } from "next/server";
+import { isAdminAuthenticated } from "@/lib/admin-auth";
+import { isBlockedProductContent } from "@/lib/content-filter";
+
+type DetectedSupplier = "shopee" | "aliexpress" | "banggood" | "1688";
+
+function decodeHtmlEntities(str: string): string {
+  return str
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&#(\d+);/g, (_, code) => String.fromCharCode(Number(code)))
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function normalizeUrl(raw: string): string | null {
+  const cleaned = raw
+    .replace(/\\u002F/gi, "/")
+    .replace(/\\\//g, "/")
+    .trim();
+  if (!cleaned) return null;
+  if (cleaned.startsWith("//")) return `https:${cleaned}`;
+  if (cleaned.startsWith("http://") || cleaned.startsWith("https://")) {
+    return cleaned;
+  }
+  return null;
+}
+
+function detectSupplierFromUrl(urlStr: string): DetectedSupplier {
+  const lower = urlStr.toLowerCase();
+  if (lower.includes("shopee.") || lower.includes("shope.ee")) return "shopee";
+  if (lower.includes("aliexpress.") || lower.includes("s.click.aliexpress")) {
+    return "aliexpress";
+  }
+  if (lower.includes("banggood.")) return "banggood";
+  return "1688";
+}
+
+function guessCategoryFromTitle(title: string): string {
+  const t = title
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
+  if (/(carro|veicular|automotivo|pneu|painel|volante|car |vehicle)/.test(t)) {
+    return "Automotivo";
+  }
+  if (/(lavadora|compressor|inflador|parafusadeira|furadeira|ferramenta|garagem|chave)/.test(t)) {
+    return "Ferramentas & Garagem";
+  }
+  if (/(luminaria|led|lampada|sensor|abajur|luz)/.test(t)) {
+    return "Iluminação & Smart Home";
+  }
+  if (/(notebook|laptop|usb|hub|teclado|mouse|escritorio|mesa|cabo|suporte celular)/.test(t)) {
+    return "Tech & Escritório";
+  }
+  if (/(processador|alho|azeite|borrifador|seladora|cozinha|panela|faca|liquidificador)/.test(t)) {
+    return "Cozinha Prática";
+  }
+  if (/(pet|cachorro|gato|racao|pelo|coleira|dog|cat)/.test(t)) {
+    return "Pet Shop";
+  }
+  if (/(garrafa termica|academia|treino|elastico|fitness|massag|esporte)/.test(t)) {
+    return "Esporte & Bem-Estar";
+  }
+  return "Casa & Organização";
+}
+
+function extractTitleFromSlug(finalUrl: string): string | null {
+  try {
+    const parsed = new URL(finalUrl);
+    const segments = parsed.pathname.split("/").filter(Boolean);
+    if (segments.length === 0) return null;
+
+    // Shopee: /Nome-Do-Produto-i.12345.67890
+    const shopeeSeg = segments.find((s) => /-i\.\d+\.\d+$/i.test(s));
+    if (shopeeSeg) {
+      const slug = shopeeSeg.replace(/-i\.\d+\.\d+$/i, "");
+      const decoded = decodeURIComponent(slug).replace(/-/g, " ").trim();
+      if (decoded.length >= 4) return decoded;
+    }
+
+    // Alibaba / Banggood / geral: pega o maior segmento textual legível
+    const best = segments
+      .map((s) =>
+        decodeURIComponent(s)
+          .replace(/\.html?$/i, "")
+          .replace(/_\d+$/, "")
+          .replace(/[-_]+/g, " ")
+          .trim()
+      )
+      .filter((s) => s.length >= 8 && /[a-zA-Z]{3,}/.test(s) && !/^product detail$/i.test(s))
+      .sort((a, b) => b.length - a.length)[0];
+
+    return best ? best.slice(0, 140) : null;
+  } catch {
+    return null;
+  }
+}
+
+function extractMetaTag(html: string, attrName: string, attrValue: string): string | null {
+  const rx1 = new RegExp(
+    `<meta[^>]+${attrName}=["']${attrValue}["'][^>]+content=["']([^"']+)["']`,
+    "i"
+  );
+  const rx2 = new RegExp(
+    `<meta[^>]+content=["']([^"']+)["'][^>]+${attrName}=["']${attrValue}["']`,
+    "i"
+  );
+  const match = html.match(rx1) || html.match(rx2);
+  return match?.[1] ? decodeHtmlEntities(match[1]) : null;
+}
+
+function parseJsonLd(html: string): {
+  name?: string;
+  description?: string;
+  image?: string;
+  price?: number;
+  currency?: string;
+} {
+  const matches = html.matchAll(
+    /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi
+  );
+
+  for (const m of matches) {
+    try {
+      const parsed = JSON.parse(m[1].trim());
+      const items = Array.isArray(parsed) ? parsed : [parsed];
+      for (const obj of items) {
+        if (!obj || typeof obj !== "object") continue;
+        const typeStr = String(obj["@type"] || "").toLowerCase();
+        if (!typeStr.includes("product")) continue;
+
+        const offers = Array.isArray(obj.offers) ? obj.offers[0] : obj.offers;
+        const rawImage = Array.isArray(obj.image) ? obj.image[0] : obj.image;
+        const imageStr =
+          typeof rawImage === "string"
+            ? rawImage
+            : rawImage && typeof rawImage === "object"
+              ? String((rawImage as Record<string, unknown>).url || "")
+              : undefined;
+
+        const rawPrice =
+          offers?.price ?? offers?.lowPrice ?? offers?.highPrice ?? obj.price;
+        const numPrice = Number(String(rawPrice || "").replace(",", "."));
+
+        return {
+          name: obj.name ? decodeHtmlEntities(String(obj.name)) : undefined,
+          description: obj.description
+            ? decodeHtmlEntities(String(obj.description))
+            : undefined,
+          image: imageStr ? normalizeUrl(imageStr) || undefined : undefined,
+          price: Number.isFinite(numPrice) && numPrice > 0 ? numPrice : undefined,
+          currency: offers?.priceCurrency
+            ? String(offers.priceCurrency).toUpperCase()
+            : undefined,
+        };
+      }
+    } catch {
+      // ignora bloco JSON-LD inválido
+    }
+  }
+  return {};
+}
+
+function cleanProductTitle(raw: string): string {
+  return raw
+    .replace(/\s*\|\s*Shopee Brasil.*$/i, "")
+    .replace(/\s*-\s*Shopee Brasil.*$/i, "")
+    .replace(/\s*\|\s*AliExpress.*$/i, "")
+    .replace(/\s*-\s*AliExpress.*$/i, "")
+    .replace(/\s*\|\s*Alibaba\.com.*$/i, "")
+    .replace(/\s*-\s*Banggood.*$/i, "")
+    .replace(/^Compre\s+/i, "")
+    .trim()
+    .slice(0, 140);
+}
+
+export async function POST(req: NextRequest) {
+  const authed = await isAdminAuthenticated();
+  if (!authed) {
+    return NextResponse.json({ error: "Não autorizado." }, { status: 401 });
+  }
+
+  try {
+    const body = (await req.json()) as { url?: string };
+    const inputUrl = String(body.url || "").trim();
+
+    if (!inputUrl.startsWith("http://") && !inputUrl.startsWith("https://")) {
+      return NextResponse.json(
+        { error: "Cole um link completo começando com https://..." },
+        { status: 400 }
+      );
+    }
+
+    let finalUrl = inputUrl;
+    let html = "";
+    let fetchBlocked = false;
+
+    try {
+      const resp = await fetch(inputUrl, {
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+          "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
+        },
+        redirect: "follow",
+        signal: AbortSignal.timeout(6500),
+      });
+      finalUrl = resp.url || inputUrl;
+      if (resp.ok) {
+        html = await resp.text();
+      } else {
+        fetchBlocked = true;
+      }
+    } catch {
+      fetchBlocked = true;
+    }
+
+    const fornecedor = detectSupplierFromUrl(finalUrl || inputUrl);
+    const ld = html ? parseJsonLd(html) : {};
+
+    // 1. Título
+    const ogTitle =
+      (html && extractMetaTag(html, "property", "og:title")) ||
+      (html && extractMetaTag(html, "name", "twitter:title"));
+    const titleTagMatch = html.match(/<title[^>]*>([^<]+)<\/title>/i);
+    const htmlTitle = titleTagMatch?.[1] ? decodeHtmlEntities(titleTagMatch[1]) : "";
+
+    const rawTitleCandidates = [
+      ld.name,
+      ogTitle,
+      htmlTitle,
+      extractTitleFromSlug(finalUrl),
+      extractTitleFromSlug(inputUrl),
+    ].filter((t): t is string => {
+      if (!t) return false;
+      const lower = t.toLowerCase();
+      // Ignora títulos genéricos de páginas de login/anti-bot
+      if (
+        lower === "shopee brasil" ||
+        lower.includes("faça login") ||
+        lower.includes("captcha") ||
+        lower.includes("just a moment") ||
+        lower.includes("access denied") ||
+        lower.includes("robot check")
+      ) {
+        return false;
+      }
+      return t.trim().length >= 4;
+    });
+
+    const titulo = rawTitleCandidates[0] ? cleanProductTitle(rawTitleCandidates[0]) : "";
+
+    // 2. Bloqueio de conteúdo adulto
+    if (isBlockedProductContent([titulo, inputUrl, finalUrl])) {
+      return NextResponse.json(
+        { error: "Este produto foi bloqueado pelo filtro anti-conteúdo adulto da loja." },
+        { status: 400 }
+      );
+    }
+
+    // 3. Imagem
+    const ogImg =
+      (html && extractMetaTag(html, "property", "og:image")) ||
+      (html && extractMetaTag(html, "name", "twitter:image"));
+
+    let imagem = ld.image || (ogImg ? normalizeUrl(ogImg) : null) || "";
+    if (!imagem && html) {
+      const imgPatterns = [
+        /((?:https?:)?\/\/down-br\.img\.susercontent\.com\/file\/[A-Za-z0-9._-]+)/i,
+        /((?:https?:)?\/\/cf\.shopee\.com\.br\/file\/[A-Za-z0-9._-]+)/i,
+        /((?:https?:)?\/\/ae0\d\.alicdn\.com\/kf\/[A-Za-z0-9._-]+\.(?:jpg|jpeg|png|webp))/i,
+        /((?:https?:)?\/\/(?:s|sc\d+|cbu\d+)\.alicdn\.com\/kf\/[A-Za-z0-9._-]+\.(?:jpg|jpeg|png|webp))/i,
+        /((?:https?:)?\/\/imgaz\d*\.staticbg\.com\/[^\s"'<>]+\.(?:jpg|jpeg|png|webp))/i,
+      ];
+      for (const rx of imgPatterns) {
+        const m = html.match(rx);
+        if (m?.[1]) {
+          imagem = normalizeUrl(m[1]) || "";
+          if (imagem) break;
+        }
+      }
+    }
+
+    // 4. Preço e Moeda
+    let preco: number | null = ld.price ?? null;
+    if (!preco && html) {
+      const metaPrice =
+        extractMetaTag(html, "property", "product:price:amount") ||
+        extractMetaTag(html, "property", "og:price:amount");
+      if (metaPrice) {
+        const n = Number(metaPrice.replace(",", "."));
+        if (Number.isFinite(n) && n > 0) preco = n;
+      }
+    }
+    if (!preco && html) {
+      const brlMatch = html.match(/R\$\s?(\d{1,4}(?:\.\d{3})*,\d{2})/);
+      if (brlMatch?.[1]) {
+        const n = Number(brlMatch[1].replace(/\./g, "").replace(",", "."));
+        if (Number.isFinite(n) && n > 0) preco = n;
+      }
+    }
+
+    let moeda: "BRL" | "USD" | "CNY" =
+      fornecedor === "shopee" || fornecedor === "aliexpress" || fornecedor === "1688"
+        ? "BRL"
+        : "USD";
+    if (ld.currency === "USD") moeda = "USD";
+    else if (ld.currency === "CNY") moeda = "CNY";
+    else if (ld.currency === "BRL") moeda = "BRL";
+
+    // 5. Descrição
+    const rawDesc =
+      ld.description ||
+      (html && extractMetaTag(html, "property", "og:description")) ||
+      (html && extractMetaTag(html, "name", "description")) ||
+      "";
+    const descricao = rawDesc.slice(0, 260);
+
+    const categoria = titulo ? guessCategoryFromTitle(titulo) : "Automotivo";
+    const faltantes: string[] = [];
+    if (!titulo) faltantes.push("título");
+    if (!preco) faltantes.push("preço");
+    if (!imagem) faltantes.push("foto");
+
+    const aviso =
+      faltantes.length > 0
+        ? `Dados parciais puxados${fetchBlocked ? " (o site limita leitura automática)" : ""}. Confira e complete: ${faltantes.join(", ")}.`
+        : "Dados preenchidos automaticamente! Confira os campos e clique em + Adicionar.";
+
+    return NextResponse.json({
+      ok: true,
+      dados: {
+        fornecedor,
+        moeda,
+        titulo,
+        categoria,
+        preco,
+        imagem,
+        descricao,
+        linkOriginal: inputUrl,
+        linkResolvido: finalUrl,
+        modoAfiliadoSugerido: fornecedor === "shopee" || fornecedor === "aliexpress",
+      },
+      aviso,
+    });
+  } catch (error) {
+    return NextResponse.json(
+      {
+        error:
+          error instanceof Error ? error.message : "Erro ao extrair dados do link.",
+      },
+      { status: 500 }
+    );
+  }
+}
