@@ -231,8 +231,13 @@ function sanitizeSettings(
         )
           .trim()
           .slice(0, 600),
-        imagem:
-          String(item.imagem || "").trim() || "/images/products/suporte-magnetico.jpg",
+        imagem: (() => {
+          const rawImg = String(item.imagem || "").trim();
+          if (rawImg.startsWith("data:image/") && rawImg.length <= 160_000) {
+            return rawImg;
+          }
+          return rawImg.slice(0, 600) || "/images/products/suporte-magnetico.jpg";
+        })(),
         fornecedorUrl: String(item.fornecedorUrl || "").trim().slice(0, 500),
         custoMoeda,
         custoOriginal: clamp(item.custoOriginal, 10, 0.5, 50000),

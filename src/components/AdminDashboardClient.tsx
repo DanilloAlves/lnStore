@@ -138,6 +138,7 @@ export function AdminDashboardClient({
   const [quickImporting, setQuickImporting] = useState(false);
   const [quickImportMsg, setQuickImportMsg] = useState("");
   const [quickImportErr, setQuickImportErr] = useState("");
+  const [imageProcessing, setImageProcessing] = useState(false);
   const [newSupplierSource, setNewSupplierSource] = useState<
     "shopee" | "aliexpress" | "banggood" | "1688"
   >("shopee");
@@ -403,6 +404,58 @@ export function AdminDashboardClient({
     setQuickImportMsg("");
     setQuickImportErr("");
     setErrorMessage("");
+  };
+
+  const compressImageFileToDataUrl = (file: File) => {
+    setImageProcessing(true);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 640;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+          setNewSupplierImage(dataUrl);
+        }
+        setImageProcessing(false);
+      };
+      img.onerror = () => setImageProcessing(false);
+      img.src = String(reader.result || "");
+    };
+    reader.onerror = () => setImageProcessing(false);
+    reader.readAsDataURL(file);
+  };
+
+  const handleImagePaste = (e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          compressImageFileToDataUrl(file);
+          return;
+        }
+      }
+    }
   };
 
   const handleQuickImportByLink = async () => {
@@ -2084,15 +2137,34 @@ export function AdminDashboardClient({
 
               <div className="lg:col-span-3">
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">
-                  URL da Imagem do Produto
+                  Foto do Produto (cole a URL, aperte Ctrl+V com um print ou envie arquivo)
                 </label>
-                <input
-                  type="url"
-                  value={newSupplierImage}
-                  onChange={(e) => setNewSupplierImage(e.target.value)}
-                  placeholder="https://imgaz.staticbg.com/... ou link da foto"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
-                />
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    value={
+                      newSupplierImage.startsWith("data:image/")
+                        ? "(Imagem anexada pronta — clique em + Adicionar)"
+                        : newSupplierImage
+                    }
+                    onPaste={handleImagePaste}
+                    onChange={(e) => setNewSupplierImage(e.target.value)}
+                    placeholder="Cole link da foto ou aperte Ctrl+V com print aqui"
+                    className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs"
+                  />
+                  <label className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-[11px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0">
+                    {imageProcessing ? "..." : "Enviar Foto"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) compressImageFileToDataUrl(file);
+                      }}
+                    />
+                  </label>
+                </div>
               </div>
 
               <div className="lg:col-span-3">

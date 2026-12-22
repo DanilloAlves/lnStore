@@ -1,6 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminAuthenticated } from "@/lib/admin-auth";
+import {
+  getAliExpressProductById,
+  isAliExpressConfigured,
+} from "@/lib/aliexpress-client";
 import { isBlockedProductContent } from "@/lib/content-filter";
+import { getShopeeProductById, isShopeeConfigured } from "@/lib/shopee-client";
+import { getEffectiveStoreRuntime } from "@/lib/store-settings";
 
 type DetectedSupplier = "shopee" | "aliexpress" | "banggood" | "1688";
 
@@ -222,6 +228,76 @@ export async function POST(req: NextRequest) {
     }
 
     const fornecedor = detectSupplierFromUrl(finalUrl || inputUrl);
+
+    // 0. Caminho oficial sem bloqueio: se a Open API da Shopee ou AliExpress já estiver ativa,
+    // extrai o ID do produto direto da URL e busca título, foto e preço exato pela API oficial!
+    if (fornecedor === "shopee" && isShopeeConfigured()) {
+      const shpMatch =
+        finalUrl.match(/-i\.\d+\.(\d+)/i) ||
+        finalUrl.match(/\/product\/\d+\/(\d+)/i) ||
+        inputUrl.match(/-i\.\d+\.(\d+)/i);
+      if (shpMatch?.[1]) {
+        try {
+          const runtime = await getEffectiveStoreRuntime();
+          const prod = await getShopeeProductById(shpMatch[1], runtime);
+          if (prod) {
+            return NextResponse.json({
+              ok: true,
+              dados: {
+                fornecedor: "shopee",
+                moeda: "BRL",
+                titulo: prod.titulo,
+                categoria: guessCategoryFromTitle(prod.titulo),
+                preco: prod.custoOriginal ?? prod.precoBrl,
+                imagem: prod.imagemPrincipal,
+                descricao: prod.descricaoCurta,
+                linkOriginal: prod.linkAfiliado || inputUrl,
+                linkResolvido: finalUrl,
+                modoAfiliadoSugerido: true,
+              },
+              aviso:
+                "Dados 100% preenchidos automaticamente via Open API oficial da Shopee Brasil!",
+            });
+          }
+        } catch {
+          // cai para extração HTML padrão
+        }
+      }
+    }
+
+    if (fornecedor === "aliexpress" && isAliExpressConfigured()) {
+      const aliMatch =
+        finalUrl.match(/\/item\/(\d+)\.html/i) ||
+        inputUrl.match(/\/item\/(\d+)\.html/i);
+      if (aliMatch?.[1]) {
+        try {
+          const runtime = await getEffectiveStoreRuntime();
+          const prod = await getAliExpressProductById(aliMatch[1], runtime);
+          if (prod) {
+            return NextResponse.json({
+              ok: true,
+              dados: {
+                fornecedor: "aliexpress",
+                moeda: "BRL",
+                titulo: prod.titulo,
+                categoria: guessCategoryFromTitle(prod.titulo),
+                preco: prod.custoOriginal ?? prod.precoBrl,
+                imagem: prod.imagemPrincipal,
+                descricao: prod.descricaoCurta,
+                linkOriginal: prod.linkAfiliado || inputUrl,
+                linkResolvido: finalUrl,
+                modoAfiliadoSugerido: true,
+              },
+              aviso:
+                "Dados 100% preenchidos automaticamente via Open API oficial do AliExpress!",
+            });
+          }
+        } catch {
+          // cai para extração HTML padrão
+        }
+      }
+    }
+
     const ld = html ? parseJsonLd(html) : {};
 
     // 1. Título
