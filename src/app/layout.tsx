@@ -14,9 +14,12 @@ const plusJakarta = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  title: `${PUBLIC_CONFIG.storeName} | Importados Selecionados com Rastreio e Impostos Inclusos`,
+  title: `${PUBLIC_CONFIG.storeName} | Achados e Ofertas Selecionadas com Melhor Preço`,
   description:
-    "E-commerce brasileiro integrado à CJ Dropshipping com preços transparentes em BRL, impostos inclusos, pagamento via Pix e envio rastreado para todo o Brasil.",
+    "Curadoria de achados e ofertas verificadas da Shopee Brasil, AliExpress, Banggood e Alibaba com preços competitivos em Reais, Pix e Cartão de Crédito.",
+  other: {
+    "mitgo-verification": "eb76dd0a-2219-4c04-8bd2-31238cf61954",
+  },
 };
 
 export default function RootLayout({
