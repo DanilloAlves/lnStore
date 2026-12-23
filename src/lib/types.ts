@@ -1,4 +1,11 @@
-export type CatalogSource = "cj" | "shopee" | "aliexpress" | "banggood" | "1688" | "demo";
+export type CatalogSource =
+  | "cj"
+  | "shopee"
+  | "aliexpress"
+  | "admitad"
+  | "banggood"
+  | "1688"
+  | "demo";
 export type PaymentMethod = "pix" | "credit_card";
 
 export interface PricingBreakdown {

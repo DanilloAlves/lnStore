@@ -34,6 +34,7 @@ interface StorefrontClientProps {
 const SOURCE_LABELS: Record<CatalogSource, string> = {
   shopee: "Shopee Brasil",
   aliexpress: "AliExpress",
+  admitad: "Admitad",
   cj: "CJ Dropshipping",
   banggood: "Banggood",
   "1688": "Alibaba / 1688",

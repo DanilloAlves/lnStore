@@ -204,13 +204,15 @@ export async function getUnifiedCatalog(params: {
     ? "shopee"
     : fontesAtivas.has("aliexpress")
       ? "aliexpress"
-      : fontesAtivas.has("1688")
-        ? "1688"
-        : fontesAtivas.has("cj")
-          ? "cj"
-          : fontesAtivas.has("banggood")
-            ? "banggood"
-            : "demo";
+      : fontesAtivas.has("admitad")
+        ? "admitad"
+        : fontesAtivas.has("1688")
+          ? "1688"
+          : fontesAtivas.has("cj")
+            ? "cj"
+            : fontesAtivas.has("banggood")
+              ? "banggood"
+              : "demo";
 
   return {
     produtos: combined,

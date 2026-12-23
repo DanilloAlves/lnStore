@@ -125,6 +125,16 @@ export function AdminDashboardClient({
   const [cjSearchError, setCjSearchError] = useState("");
   const [cjResults, setCjResults] = useState<Product[]>([]);
 
+  // Importador de Product Feeds Admitad (XML / CSV)
+  const [admitadFeedUrl, setAdmitadFeedUrl] = useState("");
+  const [admitadLoja, setAdmitadLoja] = useState("AliExpress");
+  const [admitadKeyword, setAdmitadKeyword] = useState("");
+  const [admitadLimit, setAdmitadLimit] = useState("24");
+  const [admitadMaxPrice, setAdmitadMaxPrice] = useState("250");
+  const [admitadImporting, setAdmitadImporting] = useState(false);
+  const [admitadMsg, setAdmitadMsg] = useState("");
+  const [admitadErr, setAdmitadErr] = useState("");
+
   // Sourcing 1688.com / Alibaba / Banggood via CJ
   const [sourcingUrl, setSourcingUrl] = useState("");
   const [sourcingName, setSourcingName] = useState("");
@@ -531,6 +541,47 @@ export function AdminDashboardClient({
     };
     setForm(updatedForm);
     void saveSettingsPayload(updatedForm, "Produto removido da vitrine!");
+  };
+
+  const handleAdmitadImport = async (rawFileContent?: string) => {
+    setAdmitadMsg("");
+    setAdmitadErr("");
+    if (!rawFileContent && !admitadFeedUrl.trim().startsWith("http")) {
+      setAdmitadErr(
+        "Cole a URL do Product Feed (XML ou CSV) da Admitad ou clique em 'Enviar XML/CSV'."
+      );
+      return;
+    }
+
+    setAdmitadImporting(true);
+    try {
+      const resp = await fetch("/api/admin/admitad-import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          feedUrl: rawFileContent ? undefined : admitadFeedUrl.trim(),
+          rawContent: rawFileContent || undefined,
+          lojaNome: admitadLoja.trim() || "Admitad",
+          keyword: admitadKeyword.trim() || undefined,
+          maxPriceBrl: Number(admitadMaxPrice) || undefined,
+          limit: Number(admitadLimit) || 24,
+        }),
+      });
+      const json = await resp.json();
+      if (!resp.ok) {
+        setAdmitadErr(json.error || "Não foi possível importar o feed da Admitad.");
+        return;
+      }
+      if (json.settings) {
+        setForm(json.settings);
+      }
+      setAdmitadMsg(json.mensagem || "Feed da Admitad importado com sucesso!");
+      setAdmitadFeedUrl("");
+    } catch {
+      setAdmitadErr("Erro de rede ao importar feed da Admitad.");
+    } finally {
+      setAdmitadImporting(false);
+    }
   };
 
   const handleRequestSourcing1688 = async () => {
@@ -1936,6 +1987,116 @@ export function AdminDashboardClient({
             comprar na China e enviar ao Brasil.
           </p>
 
+          {/* Sub-bloco 0: Importador de Product Feeds Admitad (XML / CSV em massa) */}
+          <div className="mt-5 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-sm font-bold text-slate-950">
+                <Globe className="h-4 w-4 text-indigo-700" />
+                Importar Produtos em Massa via Admitad (Product Feed XML / CSV)
+              </h3>
+              <span className="rounded-full bg-indigo-100 px-2.5 py-0.5 text-[10px] font-bold text-indigo-800">
+                100% GRÁTIS • AliExpress, Temu, DHgate, Banggood, Shein
+              </span>
+            </div>
+            <p className="mt-1 text-xs text-slate-600">
+              No painel da Admitad vá em <strong>Tools → Product Feeds</strong> (ou no programa
+              aprovado) e copie a <strong>URL do Feed XML/CSV</strong> (ou baixe o arquivo). O site
+              importa dezenas de produtos de uma vez já com foto, preço, filtro anti-sexshop e seu
+              link de comissão da Admitad!
+            </p>
+
+            <div className="mt-3 grid gap-2.5 md:grid-cols-12">
+              <input
+                type="url"
+                value={admitadFeedUrl}
+                onChange={(e) => setAdmitadFeedUrl(e.target.value)}
+                placeholder="Cole a URL do Product Feed XML/CSV da Admitad (https://export.admitad.com/...)"
+                className="md:col-span-5 rounded-xl border border-indigo-200 bg-white px-3.5 py-2.5 text-xs focus:border-indigo-500 focus:outline-none"
+              />
+              <input
+                type="text"
+                value={admitadLoja}
+                onChange={(e) => setAdmitadLoja(e.target.value)}
+                placeholder="Loja (ex.: Temu, AliExpress, DHgate)"
+                className="md:col-span-2 rounded-xl border border-indigo-200 bg-white px-3 py-2.5 text-xs font-semibold focus:border-indigo-500 focus:outline-none"
+              />
+              <input
+                type="text"
+                value={admitadKeyword}
+                onChange={(e) => setAdmitadKeyword(e.target.value)}
+                placeholder="Filtrar palavras (opcional: car, led)"
+                className="md:col-span-2 rounded-xl border border-indigo-200 bg-white px-3 py-2.5 text-xs focus:border-indigo-500 focus:outline-none"
+              />
+              <input
+                type="number"
+                min="1"
+                max="80"
+                value={admitadLimit}
+                onChange={(e) => setAdmitadLimit(e.target.value)}
+                title="Quantidade máxima de produtos para importar"
+                placeholder="Qtd"
+                className="md:col-span-1 rounded-xl border border-indigo-200 bg-white px-2.5 py-2.5 text-xs font-bold text-center"
+              />
+              <input
+                type="number"
+                min="0"
+                step="1"
+                value={admitadMaxPrice}
+                onChange={(e) => setAdmitadMaxPrice(e.target.value)}
+                title="Preço máximo em R$ (0 = sem limite)"
+                placeholder="Máx R$"
+                className="md:col-span-2 rounded-xl border border-indigo-200 bg-white px-2.5 py-2.5 text-xs font-bold"
+              />
+            </div>
+
+            <div className="mt-3 flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => handleAdmitadImport()}
+                disabled={admitadImporting}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-indigo-700 disabled:opacity-60 cursor-pointer"
+              >
+                {admitadImporting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Importando Feed...
+                  </>
+                ) : (
+                  <>
+                    <PackagePlus className="h-4 w-4" />
+                    Importar Feed da Admitad para Vitrine
+                  </>
+                )}
+              </button>
+
+              <label className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-300 bg-white px-4 py-2.5 text-xs font-bold text-indigo-800 hover:bg-indigo-50 cursor-pointer">
+                Enviar arquivo XML/CSV baixado
+                <input
+                  type="file"
+                  accept=".xml,.yml,.csv,.txt"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = () => {
+                      void handleAdmitadImport(String(reader.result || ""));
+                    };
+                    reader.readAsText(file);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            </div>
+
+            {admitadMsg && (
+              <p className="mt-2.5 text-xs font-bold text-emerald-800">{admitadMsg}</p>
+            )}
+            {admitadErr && (
+              <p className="mt-2.5 text-xs font-semibold text-rose-700">{admitadErr}</p>
+            )}
+          </div>
+
           {/* Sub-bloco A: Sourcing 1688 via CJ */}
           <div className="mt-5 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-5">
               <h3 className="flex items-center gap-2 text-sm font-bold text-slate-950">
@@ -2256,13 +2417,16 @@ export function AdminDashboardClient({
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
                           <span className="rounded-full bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white">
-                            {item.fonte === "shopee"
-                              ? "Shopee BR"
-                              : item.fonte === "aliexpress"
-                                ? "AliExpress"
-                                : item.fonte === "1688"
-                                  ? "Alibaba / 1688"
-                                  : "Banggood"}
+                            {item.fornecedorLabel ||
+                              (item.fonte === "shopee"
+                                ? "Shopee BR"
+                                : item.fonte === "aliexpress"
+                                  ? "AliExpress"
+                                  : item.fonte === "admitad"
+                                    ? "Admitad"
+                                    : item.fonte === "1688"
+                                      ? "Alibaba / 1688"
+                                      : "Banggood")}
                           </span>
                           <span className="font-bold text-slate-900 truncate">{item.titulo}</span>
                         </div>

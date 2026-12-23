@@ -20,7 +20,8 @@ export interface CuratedProductOverride {
 
 export interface CustomSupplierProduct {
   id: string;
-  fonte: "shopee" | "aliexpress" | "banggood" | "1688";
+  fonte: "shopee" | "aliexpress" | "admitad" | "banggood" | "1688";
+  fornecedorLabel?: string;
   sku: string;
   titulo: string;
   categoria: string;
@@ -289,9 +290,11 @@ function sanitizeSettings(
           ? "shopee"
           : item.fonte === "aliexpress"
             ? "aliexpress"
-            : item.fonte === "1688"
-              ? "1688"
-              : "banggood";
+            : item.fonte === "admitad"
+              ? "admitad"
+              : item.fonte === "1688"
+                ? "1688"
+                : "banggood";
       const cleanId =
         String(item.id || "").trim() || `${fonte}-${Date.now()}-${idx}`;
       const custoMoeda: CustomSupplierProduct["custoMoeda"] =
@@ -303,6 +306,9 @@ function sanitizeSettings(
       return {
         id: cleanId.slice(0, 60),
         fonte,
+        fornecedorLabel: item.fornecedorLabel
+          ? String(item.fornecedorLabel).trim().slice(0, 40)
+          : undefined,
         sku: String(item.sku || cleanId).trim().toUpperCase().slice(0, 40),
         titulo: String(item.titulo || "Produto Importado").trim().slice(0, 140),
         categoria: String(item.categoria || "Automotivo").trim().slice(0, 60),
@@ -319,7 +325,7 @@ function sanitizeSettings(
           }
           return rawImg.slice(0, 600) || "/images/products/suporte-magnetico.jpg";
         })(),
-        fornecedorUrl: String(item.fornecedorUrl || "").trim().slice(0, 500),
+        fornecedorUrl: String(item.fornecedorUrl || "").trim().slice(0, 700),
         custoMoeda,
         custoOriginal: clamp(item.custoOriginal, 10, 0.5, 50000),
         prazoEntrega: String(
@@ -333,7 +339,7 @@ function sanitizeSettings(
       };
     })
     .filter((item) => item.titulo.length >= 2)
-    .slice(0, 80);
+    .slice(0, 200);
 
   const sanitizeIdList = (raw: unknown, fallback: string[]) =>
     Array.from(
@@ -646,13 +652,16 @@ export function buildCustomSupplierProducts(runtime: EffectiveStoreRuntime): Pro
     )
     .map((item) => {
       const fornecedorNome =
-        item.fonte === "shopee"
+        item.fornecedorLabel ||
+        (item.fonte === "shopee"
           ? "Shopee Brasil"
           : item.fonte === "aliexpress"
             ? "AliExpress"
-            : item.fonte === "1688"
-              ? "1688.com"
-              : "Banggood";
+            : item.fonte === "admitad"
+              ? "Admitad"
+              : item.fonte === "1688"
+                ? "1688.com"
+                : "Banggood");
 
       let pricing: PricingBreakdown;
       let custoEmUsd: number;
@@ -675,6 +684,28 @@ export function buildCustomSupplierProducts(runtime: EffectiveStoreRuntime): Pro
           margemLucroPercent: item.modoAfiliado ? 0 : settings.profitMarginPercent,
           precoSugeridoBrl: precoFinal,
           precoOriginalBrl: arredondarPsicologico(precoFinal * 1.22),
+        };
+      } else if (item.modoAfiliado) {
+        custoEmUsd =
+          item.custoMoeda === "CNY"
+            ? Math.round(((item.custoOriginal * cnyToBrl) / Math.max(1, usdToBrl)) * 100) / 100
+            : item.custoOriginal;
+        const precoDiretoBrl =
+          item.custoMoeda === "CNY"
+            ? Math.round(item.custoOriginal * cnyToBrl * 100) / 100
+            : Math.round(item.custoOriginal * usdToBrl * 100) / 100;
+        pricing = {
+          custoProdutoUsd: custoEmUsd,
+          freteEstimadoUsd: 0,
+          cotacaoUsdBrl: usdToBrl,
+          baseAduaneiraBrl: precoDiretoBrl,
+          impostoImportacaoBrl: 0,
+          icmsBrl: 0,
+          impostosTotaisBrl: 0,
+          custoTotalComImpostosBrl: precoDiretoBrl,
+          margemLucroPercent: 0,
+          precoSugeridoBrl: precoDiretoBrl,
+          precoOriginalBrl: arredondarPsicologico(precoDiretoBrl * 1.24),
         };
       } else {
         custoEmUsd =
