@@ -730,14 +730,10 @@ export function buildCustomSupplierProducts(runtime: EffectiveStoreRuntime): Pro
         descricaoCurta: item.descricao.slice(0, 160),
         descricaoCompleta: item.descricao,
         especificacoes: [
-          `Fornecedor parceiro: ${fornecedorNome}`,
+          "Curadoria verificada LNStore • Studio Laura Nascimento",
           `SKU: ${item.sku}`,
-          item.custoMoeda === "BRL"
-            ? "Preço direto em Reais (BRL)"
-            : item.custoMoeda === "CNY"
-              ? "Câmbio Yuan (CNY) atualizado automaticamente"
-              : "Câmbio Dólar (USD) atualizado automaticamente",
-          "Impostos inclusos • Rastreio completo",
+          "Preço atualizado em Reais (BRL)",
+          "Compra segura • Acompanhamento pelo WhatsApp",
         ],
         imagemPrincipal: item.imagem,
         galeria: [item.imagem],
@@ -749,7 +745,7 @@ export function buildCustomSupplierProducts(runtime: EffectiveStoreRuntime): Pro
         avaliacao: 4.9,
         totalAvaliacoes: 28,
         destaque: true,
-        badge: fornecedorNome,
+        badge: "Curadoria LN",
         fonte: item.fonte,
         fornecedorNome,
         fornecedorUrl: item.fornecedorUrl || undefined,

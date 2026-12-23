@@ -186,14 +186,14 @@ function mapCJListItemToProduct(
 
   const titulo =
     override?.tituloPt ||
-    String(raw.nameEn || raw.productNameEn || raw.name || "Produto Importado CJ");
+    String(raw.nameEn || raw.productNameEn || raw.name || "Produto Selecionado LNStore");
   const categoria =
     override?.categoriaPt ||
     forcedCategoryPt ||
-    String(raw.threeCategoryName || raw.twoCategoryName || raw.categoryName || "Importados CJ");
+    String(raw.threeCategoryName || raw.twoCategoryName || raw.categoryName || "Seleção LNStore");
   const descricaoCurta =
     override?.descricaoPt ||
-    "Produto selecionado diretamente da CJ Dropshipping com rastreio completo e impostos inclusos.";
+    "Produto selecionado pela curadoria LNStore com rastreio completo e impostos inclusos.";
 
   const precoUsd = parseCJPriceUsd(raw.sellPrice ?? raw.nowPrice ?? raw.sellprice ?? 8);
   const pricing = calcularPrecoBrasil(precoUsd, buildPricingArgs(runtime));
@@ -222,11 +222,11 @@ function mapCJListItemToProduct(
     descricaoCurta,
     descricaoCompleta:
       override?.descricaoPt ||
-      "Importado sob encomenda via CJ Dropshipping com rastreamento internacional até sua casa no Brasil.",
+      "Produto selecionado pela curadoria LNStore com rastreamento completo até sua casa no Brasil.",
     especificacoes: [
-      `Código CJ (PID): ${pid}`,
       `SKU: ${sku}`,
-      "Envio internacional rastreado para todo o Brasil",
+      "Curadoria verificada LNStore • Studio Laura Nascimento",
+      "Envio rastreado para todo o Brasil",
     ],
     imagemPrincipal,
     galeria: [imagemPrincipal],
@@ -526,7 +526,7 @@ export async function getCJProductById(
     override?.descricaoPt ||
     (raw.description
       ? stripHtml(String(raw.description)).slice(0, 900)
-      : "Produto importado sob encomenda via CJ Dropshipping com rastreio completo até o Brasil.");
+      : "Produto selecionado pela curadoria LNStore com rastreio completo até sua casa no Brasil.");
 
   const mainVariant = variantes[0];
   const estoqueTotal = variantes.reduce((sum, v) => sum + v.estoque, 0);
@@ -540,10 +540,9 @@ export async function getCJProductById(
     descricaoCurta: descLimpa.slice(0, 160),
     descricaoCompleta: descLimpa,
     especificacoes: [
-      `Código CJ (PID): ${productPid}`,
       `SKU Principal: ${sku}`,
-      raw.productWeight ? `Peso aproximado: ${raw.productWeight}g` : "Envio internacional rastreado",
-      "Impostos de importação inclusos no preço final",
+      raw.productWeight ? `Peso aproximado: ${raw.productWeight}g` : "Envio rastreado para todo o Brasil",
+      "Impostos inclusos no preço final",
     ],
     imagemPrincipal,
     galeria,

@@ -116,8 +116,8 @@ function mapShopeeNodeToProduct(
     (node.imageUrl && node.imageUrl.startsWith("http") ? node.imageUrl : "") ||
     "/images/products/suporte-magnetico.jpg";
   const linkAfiliado = node.offerLink || node.productLink || undefined;
-  const titulo = override?.tituloPt || String(node.productName || "Oferta Shopee Brasil");
-  const categoria = override?.categoriaPt || forcedCategoryPt || "Achados Shopee";
+  const titulo = override?.tituloPt || String(node.productName || "Produto Selecionado LNStore");
+  const categoria = override?.categoriaPt || forcedCategoryPt || "Seleção LNStore";
 
   const defaultVariant: ProductVariant = {
     id: `${pid}-default`,
@@ -139,15 +139,15 @@ function mapShopeeNodeToProduct(
     categoria,
     descricaoCurta:
       override?.descricaoPt ||
-      `Oferta selecionada na Shopee Brasil${node.shopName ? ` (${node.shopName})` : ""} com envio rápido e garantia Shopee.`,
+      "Produto selecionado pela curadoria LNStore com excelente custo-benefício e envio rastreado.",
     descricaoCompleta:
       override?.descricaoPt ||
-      `Produto selecionado diretamente na Shopee Brasil${node.shopName ? ` pela loja ${node.shopName}` : ""}. Preço competitivo em Reais sem surpresas.`,
+      "Produto verificado e selecionado pela curadoria LNStore com preço competitivo em Reais e compra segura.",
     especificacoes: [
-      `Fornecedor: Shopee Brasil (ID ${rawId})`,
-      node.shopName ? `Loja parceira: ${node.shopName}` : "Compra protegida Shopee",
+      `Código do produto: ${rawId}`,
+      "Curadoria verificada LNStore • Studio Laura Nascimento",
       modoAfiliado
-        ? "Oferta direta com preço original Shopee"
+        ? "Preço promocional verificado • Proteção ao comprador"
         : "Venda direta pela LNStore (Pix ou Cartão)",
     ],
     imagemPrincipal: imagem,
@@ -159,7 +159,7 @@ function mapShopeeNodeToProduct(
     prazoEntrega: "5 a 14 dias úteis",
     avaliacao: Number(node.ratingStar) > 0 ? Number(node.ratingStar) : 4.9,
     totalAvaliacoes: Number(node.sales) > 0 ? Number(node.sales) : 85,
-    badge: "Shopee BR",
+    badge: "Curadoria LN",
     fonte: "shopee",
     fornecedorNome: "Shopee Brasil",
     fornecedorUrl: node.productLink || linkAfiliado,

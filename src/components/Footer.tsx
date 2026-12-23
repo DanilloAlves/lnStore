@@ -28,8 +28,7 @@ export function Footer() {
             </div>
             <p className="mt-4 max-w-md text-sm text-[#6e4b3c] leading-relaxed">
               Curadoria pessoal de beleza, autocuidado, casa e achados selecionados com carinho e
-              critério — reunindo ofertas verificadas da Shopee Brasil, AliExpress, Banggood e
-              Admitad com atendimento acolhedor pelo WhatsApp.
+              critério — reunindo ofertas verificadas com atendimento acolhedor pelo WhatsApp.
             </p>
             <div className="mt-4 flex flex-wrap gap-2.5 text-xs font-medium text-[#5c392a]">
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#faf0ea] border border-[#ead6ca] px-3 py-1">

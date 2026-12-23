@@ -241,7 +241,7 @@ function buildFilteredProduct(
       categoria: guessCategory(titulo, raw.categoriaRaw, opts.categoriaPadrao || ""),
       descricao:
         raw.descricao.slice(0, 350) ||
-        `Oferta selecionada via ${lojaClean} (Admitad) com preço promocional verificado.`,
+        "Produto selecionado pela curadoria LNStore com preço promocional verificado.",
       imagem: raw.imagem.startsWith("http")
         ? raw.imagem
         : "/images/products/suporte-magnetico.jpg",

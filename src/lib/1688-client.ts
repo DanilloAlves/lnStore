@@ -140,15 +140,14 @@ function map1688ItemToProduct(
     categoria,
     descricaoCurta:
       override?.descricaoPt ||
-      "Direto de fábrica chinesa na 1688.com com conversão automática em Yuan, impostos inclusos e rastreio completo.",
+      "Produto selecionado pela curadoria LNStore com preço competitivo, impostos inclusos e rastreio completo.",
     descricaoCompleta:
       override?.descricaoPt ||
-      "Produto selecionado diretamente de fábrica na 1688.com (China) com preço competitivo de atacado, impostos reservados e envio rastreado para todo o Brasil.",
+      "Produto selecionado pela curadoria LNStore com excelente custo-benefício, impostos inclusos e envio rastreado para todo o Brasil.",
     especificacoes: [
-      `Origem: Fábrica China • 1688.com (ID ${rawId.replace(/^1688-/, "")})`,
-      `Custo referência fábrica: ¥ ${custoCny.toFixed(2)} CNY`,
-      "Câmbio Yuan (CNY) atualizado automaticamente",
-      "Impostos de importação inclusos • Rastreio completo",
+      `SKU: ${pid}`,
+      "Curadoria verificada LNStore • Studio Laura Nascimento",
+      "Impostos inclusos • Rastreio completo",
     ],
     imagemPrincipal,
     galeria,
@@ -159,7 +158,7 @@ function map1688ItemToProduct(
     prazoEntrega: "15 a 28 dias corridos",
     avaliacao: 4.8,
     totalAvaliacoes: Number(raw.sale_count ?? 38) > 0 ? Math.min(250, Number(raw.sale_count ?? 38)) : 38,
-    badge: "1688 China",
+    badge: "Curadoria LN",
     fonte: "1688",
     fornecedorNome: "1688.com",
     fornecedorUrl,

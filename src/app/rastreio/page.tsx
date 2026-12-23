@@ -1,8 +1,8 @@
 import { TrackingClient } from "@/components/TrackingClient";
 
 export const metadata = {
-  title: "Rastrear Pedido | LNStore",
-  description: "Acompanhe o status do seu pedido importado pela LNStore via CJ Dropshipping.",
+  title: "Rastrear Pedido | LNStore • Studio Laura Nascimento",
+  description: "Acompanhe em tempo real o status de entrega do seu pedido na LNStore.",
 };
 
 export default async function RastreioPage({

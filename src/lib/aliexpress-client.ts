@@ -142,11 +142,11 @@ function mapAliExpressItemToProduct(
   const imagemPrincipal = imgList[0] || "/images/products/suporte-magnetico.jpg";
   const linkAfiliado =
     String(raw.promotion_link || raw.product_detail_url || "") || undefined;
-  const titulo = override?.tituloPt || String(raw.product_title || "Oferta AliExpress");
+  const titulo = override?.tituloPt || String(raw.product_title || "Produto Selecionado LNStore");
   const categoria =
     override?.categoriaPt ||
     forcedCategoryPt ||
-    String(raw.second_level_category_name || raw.first_level_category_name || "AliExpress");
+    String(raw.second_level_category_name || raw.first_level_category_name || "Seleção LNStore");
 
   const evalRate = Number(String(raw.evaluate_rate || "96").replace("%", ""));
   const avaliacao =
@@ -174,15 +174,15 @@ function mapAliExpressItemToProduct(
     categoria,
     descricaoCurta:
       override?.descricaoPt ||
-      "Oferta direto da China via AliExpress (Remessa Conforme Brasil) com entrega rastreada.",
+      "Produto selecionado pela curadoria LNStore com entrega rastreada e excelente custo-benefício.",
     descricaoCompleta:
       override?.descricaoPt ||
-      "Produto importado selecionado no AliExpress com preço competitivo em Reais, entrega internacional rastreada e proteção ao comprador.",
+      "Produto selecionado pela curadoria LNStore com preço competitivo em Reais, entrega rastreada e proteção ao comprador.",
     especificacoes: [
-      `Fornecedor: AliExpress China (ID ${rawId})`,
-      "Programa Remessa Conforme Brasil • Entrega rastreada",
+      `Código do produto: ${rawId}`,
+      "Curadoria verificada LNStore • Entrega rastreada",
       modoAfiliado
-        ? "Oferta direta com preço original AliExpress"
+        ? "Preço promocional verificado • Proteção ao comprador"
         : "Venda direta pela LNStore (Pix ou Cartão)",
     ],
     imagemPrincipal,
@@ -194,7 +194,7 @@ function mapAliExpressItemToProduct(
     prazoEntrega: "10 a 20 dias corridos",
     avaliacao,
     totalAvaliacoes: Number(raw.lastest_volume || 64) || 64,
-    badge: "AliExpress",
+    badge: "Curadoria LN",
     fonte: "aliexpress",
     fornecedorNome: "AliExpress",
     fornecedorUrl: String(raw.product_detail_url || linkAfiliado || "") || undefined,

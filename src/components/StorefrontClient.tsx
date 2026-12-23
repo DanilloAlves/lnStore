@@ -34,16 +34,6 @@ interface StorefrontClientProps {
   paymentOptions: PublicPaymentOptions;
 }
 
-const SOURCE_LABELS: Record<CatalogSource, string> = {
-  shopee: "Shopee Brasil",
-  aliexpress: "AliExpress",
-  admitad: "Admitad",
-  cj: "CJ Dropshipping",
-  banggood: "Banggood",
-  "1688": "Alibaba / 1688",
-  demo: "Vitrine em Curadoria",
-};
-
 const STUDIO_SERVICES = [
   "Limpeza de Pele",
   "Unha em Gel",
@@ -59,16 +49,12 @@ const STUDIO_SERVICES = [
 
 export function StorefrontClient({
   initialProducts,
-  initialFonte,
   initialFontesAtivas = [],
-  initialAviso,
   paymentOptions,
 }: StorefrontClientProps) {
   const { addItem } = useCart();
 
   const [products, setProducts] = useState<Product[]>(initialProducts);
-  const [fonte, setFonte] = useState<CatalogSource>(initialFonte);
-  const [aviso, setAviso] = useState<string | undefined>(initialAviso);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Todas");
   const [sortBy, setSortBy] = useState("destaques");
@@ -111,8 +97,6 @@ export function StorefrontClient({
           setProducts(fetched);
           setPage(1);
           setHasMore(fetched.length >= 12);
-          setFonte(data.fonte || "demo");
-          setAviso(data.aviso);
         }
       } finally {
         setLoading(false);
@@ -231,10 +215,8 @@ export function StorefrontClient({
               <p className="mt-4 max-w-xl text-sm sm:text-base text-[#6e4b3c] leading-relaxed">
                 Com o olhar e o cuidado da gestora{" "}
                 <strong className="text-[#3b2117]">Laura Nascimento</strong>, selecionamos
-                ofertas reais de beleza, autocuidado, bem-estar e casa direto da{" "}
-                <strong className="text-[#3b2117]">
-                  Shopee Brasil, AliExpress, Alibaba e Banggood
-                </strong>{" "}
+                produtos de beleza, autocuidado, bem-estar e casa com{" "}
+                <strong className="text-[#3b2117]">qualidade e excelente custo-benefício</strong>{" "}
                 — sem preços inflados, com compra segura e atendimento próximo.
               </p>
 
@@ -335,7 +317,7 @@ export function StorefrontClient({
             <ShieldCheck className="h-5 w-5 text-[#b57e48]" />
             <p className="mt-2.5 text-sm font-bold text-[#3b2117]">Preço Competitivo</p>
             <p className="mt-1 text-xs text-[#6e4b3c]">
-              Ofertas selecionadas direto da Shopee, AliExpress, Alibaba e Banggood.
+              Ofertas selecionadas a dedo com excelente custo-benefício e qualidade comprovada.
             </p>
           </div>
           <div className="rounded-2xl border border-[#ead6ca] bg-white p-4 shadow-2xs">
@@ -351,7 +333,7 @@ export function StorefrontClient({
               Pix ou Cartão até {paymentOptions.maxInstallments}x
             </p>
             <p className="mt-1 text-xs text-[#6e4b3c]">
-              Checkout seguro via Pix, Mercado Pago ou oferta direta na loja parceira.
+              Pagamento seguro via Pix, Cartão de Crédito ou oferta verificada.
             </p>
           </div>
           <div className="rounded-2xl border border-[#ead6ca] bg-white p-4 shadow-2xs">
@@ -380,31 +362,12 @@ export function StorefrontClient({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {(initialFontesAtivas.length > 0 ? initialFontesAtivas : [fonte]).map((src) => (
-              <span
-                key={src}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
-                  src !== "demo"
-                    ? "border border-[#d9b28a] bg-[#faf0ea] text-[#3b2117]"
-                    : "border border-[#ead6ca] bg-white text-[#6e4b3c]"
-                }`}
-              >
-                <span
-                  className={`h-2 w-2 rounded-full ${
-                    src !== "demo" ? "bg-[#b57e48]" : "bg-[#d4a36e]"
-                  }`}
-                />
-                {src !== "demo" ? `Integrado: ${SOURCE_LABELS[src]}` : SOURCE_LABELS[src]}
-              </span>
-            ))}
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#d9b28a] bg-[#faf0ea] px-3 py-1 text-xs font-bold text-[#3b2117]">
+              <span className="h-2 w-2 rounded-full bg-[#b57e48]" />
+              {displayedProducts.length > 0 ? "Curadoria Oficial LNStore" : "Vitrine em Curadoria"}
+            </span>
           </div>
         </div>
-
-        {aviso && (
-          <div className="mt-4 rounded-xl border border-[#e3c3a3] bg-[#fbf1e6] px-4 py-2.5 text-xs text-[#7d5228]">
-            {aviso}
-          </div>
-        )}
 
         {/* Controles de busca, categoria e ordenação */}
         <div className="mt-6 flex flex-col gap-3 rounded-2xl border border-[#ead6ca] bg-white p-4 shadow-2xs">
@@ -496,9 +459,9 @@ export function StorefrontClient({
                   Novas ofertas sendo selecionadas!
                 </p>
                 <p className="mx-auto mt-1.5 max-w-md text-sm text-[#6e4b3c]">
-                  Nossa vitrine exibe apenas produtos reais verificados pela curadoria da{" "}
-                  <strong>LNStore • Laura Nascimento</strong>. Em instantes novos achados da
-                  Shopee, AliExpress, Alibaba e Banggood estarão disponíveis aqui.
+                  Nossa vitrine exibe apenas produtos selecionados e verificados pela curadoria da{" "}
+                  <strong>LNStore • Laura Nascimento</strong>. Em breve novas ofertas especiais
+                  estarão disponíveis aqui.
                 </p>
               </>
             )}
@@ -571,8 +534,7 @@ export function StorefrontClient({
                       </div>
                       {product.modoAfiliado && product.linkAfiliado ? (
                         <p className="mt-1 text-[11px] font-semibold text-[#986432]">
-                          Melhor preço verificado • Oferta direta na{" "}
-                          {product.fornecedorNome || "loja parceira"}
+                          Melhor preço verificado • Curadoria oficial LNStore
                         </p>
                       ) : (
                         <>
@@ -757,8 +719,8 @@ export function StorefrontClient({
               Como funciona sua compra na LNStore
             </h2>
             <p className="mt-2 text-sm text-[#6e4b3c]">
-              Selecionamos ofertas reais da Shopee Brasil, AliExpress, Alibaba e Banggood com
-              transparência total de preços e suporte humanizado pelo WhatsApp.
+              Selecionamos produtos reais e bem avaliados com transparência total de preços e
+              suporte humanizado pelo WhatsApp.
             </p>
           </div>
 
@@ -771,8 +733,8 @@ export function StorefrontClient({
                 Escolha sua oferta verificada
               </h3>
               <p className="mt-1.5 text-xs text-[#6e4b3c] leading-relaxed">
-                Navegue por categorias selecionadas sem anúncios falsos — ofertas com preço real da
-                Shopee/AliExpress ou itens exclusivos da LNStore.
+                Navegue por categorias selecionadas a dedo pela nossa curadoria — apenas produtos
+                úteis, bem avaliados e com preço justo.
               </p>
             </div>
 
@@ -784,8 +746,8 @@ export function StorefrontClient({
                 Compre com segurança
               </h3>
               <p className="mt-1.5 text-xs text-[#6e4b3c] leading-relaxed">
-                Finalize direto na oferta parceira com proteção ao comprador ou pague aqui via Pix
-                ou Cartão de Crédito parcelado pelo Mercado Pago.
+                Finalize sua compra com proteção ao comprador pela oferta promocional ou pague aqui
+                via Pix ou Cartão de Crédito parcelado.
               </p>
             </div>
 

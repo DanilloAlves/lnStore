@@ -406,17 +406,15 @@ function mapBanggoodItemToProduct(
     categoria,
     descricaoCurta:
       override?.descricaoPt ||
-      (isAffiliateMode
-        ? "Oferta direta da Banggood (Armazém China) com envio rastreado para o Brasil."
-        : "Importado via Banggood (Armazém China) com envio rastreado e impostos inclusos."),
+      "Produto selecionado pela curadoria LNStore com envio rastreado para todo o Brasil.",
     descricaoCompleta:
       override?.descricaoPt ||
       String(item.description || "") ||
-      "Produto selecionado diretamente da Banggood com acompanhamento pelo WhatsApp e rastreamento completo.",
+      "Produto selecionado pela curadoria LNStore com acompanhamento pelo WhatsApp e rastreamento completo.",
     especificacoes: [
-      `Fornecedor: Banggood (${pid})`,
       `SKU: ${sku}`,
-      "Armazém China (CN) • Envio rastreado para o Brasil",
+      "Curadoria verificada LNStore • Studio Laura Nascimento",
+      "Envio rastreado para todo o Brasil",
     ],
     imagemPrincipal: imagem,
     galeria,
@@ -427,7 +425,7 @@ function mapBanggoodItemToProduct(
     prazoEntrega: "14 a 28 dias corridos",
     avaliacao: 4.8,
     totalAvaliacoes: 34,
-    badge: "Banggood",
+    badge: "Curadoria LN",
     fonte: "banggood",
     fornecedorNome: "Banggood",
     fornecedorUrl: fornecedorUrl || undefined,

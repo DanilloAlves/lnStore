@@ -158,8 +158,8 @@ export async function POST(req: NextRequest) {
     let cjOrderStatus: string | null = null;
     let cjSyncMessage =
       metodoPagamento === "credit_card"
-        ? "Pedido criado na LNStore. Redirecionando para o pagamento seguro em cartão no Mercado Pago."
-        : "Pedido salvo na LNStore. Após o comprovante Pix, realize ou libere o despacho com o fornecedor.";
+        ? "Pedido registrado na LNStore. Redirecionando para o pagamento seguro no cartão."
+        : "Pedido registrado na LNStore. Assim que o comprovante Pix for confirmado, iniciaremos o envio.";
     let status: OrderRecord["status"] =
       metodoPagamento === "credit_card" ? "aguardando_cartao" : "aguardando_pix";
 
@@ -185,12 +185,9 @@ export async function POST(req: NextRequest) {
         if (metodoPagamento === "pix") {
           status = "sincronizado_cj";
         }
-        cjSyncMessage = `Pré-pedido sincronizado automaticamente com a CJ Dropshipping (ID: ${cjOrderId}, Status: ${cjOrderStatus}).`;
-      } catch (err) {
-        cjSyncMessage =
-          err instanceof Error
-            ? `Pedido criado na LNStore, mas a sincronização automática CJ retornou aviso: ${err.message}`
-            : "Pedido criado na LNStore (sincronização CJ pendente).";
+        cjSyncMessage = "Pedido registrado na LNStore e pré-agendado para separação assim que o pagamento for confirmado.";
+      } catch {
+        cjSyncMessage = "Pedido registrado na LNStore. Assim que o pagamento for confirmado, iniciaremos o envio.";
       }
     } else if (allRealBanggood) {
       try {
@@ -204,12 +201,9 @@ export async function POST(req: NextRequest) {
         });
         cjOrderId = bgRes.banggoodOrderId;
         cjOrderStatus = "BANGGOOD_IMPORTED";
-        cjSyncMessage = `Pedido importado automaticamente na Banggood (ID: ${bgRes.banggoodOrderId}).`;
-      } catch (err) {
-        cjSyncMessage =
-          err instanceof Error
-            ? `Pedido criado na LNStore, mas a sincronização Banggood retornou aviso: ${err.message}`
-            : "Pedido criado na LNStore (sincronização Banggood pendente).";
+        cjSyncMessage = "Pedido registrado na LNStore e pré-agendado para separação assim que o pagamento for confirmado.";
+      } catch {
+        cjSyncMessage = "Pedido registrado na LNStore. Assim que o pagamento for confirmado, iniciaremos o envio.";
       }
     }
 

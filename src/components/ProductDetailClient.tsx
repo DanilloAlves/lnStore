@@ -220,7 +220,7 @@ export function ProductDetailClient({
               <p className="mt-1.5 flex items-center gap-1.5 text-xs font-semibold text-[#8c5a2b]">
                 <ShieldCheck className="h-4 w-4 shrink-0 text-[#b57e48]" />
                 {product.modoAfiliado
-                  ? `Oferta verificada na ${product.fornecedorNome || "loja parceira"} • Prazo: ${product.prazoEntrega}`
+                  ? `Oferta verificada pela curadoria LNStore • Prazo: ${product.prazoEntrega}`
                   : `No Pix${paymentOptions.pixDiscountPercent > 0 ? ` com ${paymentOptions.pixDiscountPercent}% OFF` : ""} • Impostos inclusos • Prazo: ${product.prazoEntrega}`}
               </p>
               {!product.modoAfiliado && paymentOptions.creditCardEnabled && (
@@ -318,7 +318,7 @@ export function ProductDetailClient({
                   rel="noopener noreferrer sponsored"
                   className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#b8824b] to-[#986432] px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:brightness-105"
                 >
-                  Comprar na {product.fornecedorNome || "Loja Parceira"} (Preço Promocional)
+                  Aproveitar Oferta Promocional
                   <ExternalLink className="h-4 w-4" />
                 </a>
                 <a
