@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
   Ban,
+  Bookmark,
   Calculator,
   CheckCircle2,
   Cloud,
+  Copy,
   CreditCard,
   DollarSign,
   ExternalLink,
@@ -28,10 +30,16 @@ import {
   Send,
   Settings2,
   ShieldCheck,
+  Sparkles,
   Trash2,
   TrendingUp,
   X,
 } from "lucide-react";
+import {
+  buildLNStoreBookmarklet,
+  guessBeautyOrStoreCategory,
+  type CapturedProductPayload,
+} from "@/lib/bookmarklet";
 import { PRIORITY_CATEGORY_PRESETS } from "@/lib/content-filter";
 import type { LiveExchangeRate } from "@/lib/exchange-rate";
 import type {
@@ -149,11 +157,15 @@ export function AdminDashboardClient({
   const [quickImportMsg, setQuickImportMsg] = useState("");
   const [quickImportErr, setQuickImportErr] = useState("");
   const [imageProcessing, setImageProcessing] = useState(false);
+  const [bookmarkletCopied, setBookmarkletCopied] = useState(false);
+  const [bookmarkletOrigin, setBookmarkletOrigin] = useState("https://lnstore-nu.vercel.app");
+  const bookmarkletLinkRef = useRef<HTMLAnchorElement | null>(null);
+  const publishBoxRef = useRef<HTMLDivElement | null>(null);
   const [newSupplierSource, setNewSupplierSource] = useState<
     "shopee" | "aliexpress" | "banggood" | "1688"
   >("shopee");
   const [newSupplierTitle, setNewSupplierTitle] = useState("");
-  const [newSupplierCategory, setNewSupplierCategory] = useState("Automotivo");
+  const [newSupplierCategory, setNewSupplierCategory] = useState("Beleza & Skincare");
   const [newSupplierCurrency, setNewSupplierCurrency] = useState<"BRL" | "USD" | "CNY">("BRL");
   const [newSupplierCost, setNewSupplierCost] = useState("39.90");
   const [newSupplierImage, setNewSupplierImage] = useState("");
@@ -190,10 +202,88 @@ export function AdminDashboardClient({
   };
 
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      setBookmarkletOrigin(window.location.origin);
+      // Salva payload vindo do favorito "Enviar p/ LNStore" mesmo se ainda precisar fazer login
+      const hash = window.location.hash || "";
+      if (hash.startsWith("#lnimport=")) {
+        const rawPayload = hash.slice("#lnimport=".length);
+        if (rawPayload) {
+          sessionStorage.setItem("lnstore_pending_import", rawPayload);
+          window.history.replaceState(null, "", window.location.pathname);
+        }
+      }
+    }
+  }, []);
+
+  const bookmarkletCode = useMemo(
+    () => buildLNStoreBookmarklet(bookmarkletOrigin),
+    [bookmarkletOrigin]
+  );
+
+  useEffect(() => {
+    if (bookmarkletLinkRef.current) {
+      bookmarkletLinkRef.current.setAttribute("href", bookmarkletCode);
+    }
+  }, [bookmarkletCode, authenticated, loading]);
+
+  useEffect(() => {
     if (authenticated) {
       loadSettings(false);
     }
   }, [authenticated]);
+
+  // Aplica produto capturado em 1 clique assim que o painel carregar
+  useEffect(() => {
+    if (!authenticated || !form || typeof window === "undefined") return;
+    const raw = sessionStorage.getItem("lnstore_pending_import");
+    if (!raw) return;
+    sessionStorage.removeItem("lnstore_pending_import");
+
+    try {
+      const parsed = JSON.parse(decodeURIComponent(raw)) as CapturedProductPayload;
+      const capturedUrl = String(parsed.u || "").trim();
+      const lowerUrl = capturedUrl.toLowerCase();
+      const src: "shopee" | "aliexpress" | "banggood" | "1688" =
+        lowerUrl.includes("shopee.") || lowerUrl.includes("shope.ee")
+          ? "shopee"
+          : lowerUrl.includes("aliexpress.")
+            ? "aliexpress"
+            : lowerUrl.includes("banggood.")
+              ? "banggood"
+              : "1688";
+
+      setNewSupplierSource(src);
+      setNewSupplierCurrency(src === "banggood" ? "USD" : "BRL");
+      if (parsed.t) {
+        setNewSupplierTitle(parsed.t);
+        setNewSupplierCategory(guessBeautyOrStoreCategory(parsed.t));
+      }
+      if (parsed.p) setNewSupplierCost(String(parsed.p).replace(",", "."));
+      if (parsed.i) setNewSupplierImage(parsed.i);
+      if (parsed.d) setNewSupplierDesc(parsed.d);
+      if (capturedUrl) setNewSupplierUrl(capturedUrl);
+      setNewSupplierAffiliate(src === "shopee" || src === "aliexpress");
+
+      const isRawShopeeLink =
+        src === "shopee" &&
+        !lowerUrl.includes("s.shopee.com.br") &&
+        !lowerUrl.includes("shope.ee");
+
+      setQuickImportErr("");
+      setQuickImportMsg(
+        isRawShopeeLink
+          ? "Produto capturado 100% automático da sua tela (foto, preço e descrição)! Se quiser comissão de afiliado, substitua o link abaixo pelo seu link curto s.shopee.com.br/... e clique em Publicar Agora."
+          : "Produto capturado 100% automático da sua tela! Confira a prévia abaixo e clique em Publicar Agora na Vitrine."
+      );
+
+      setTimeout(() => {
+        publishBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 250);
+    } catch {
+      // ignora payload inválido
+    }
+  }, [authenticated, form]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -404,10 +494,10 @@ export function AdminDashboardClient({
       fonte: newSupplierSource,
       sku: `${prefix}-${Math.random().toString(36).slice(2, 7).toUpperCase()}`,
       titulo,
-      categoria: newSupplierCategory.trim() || "Automotivo",
+      categoria: newSupplierCategory.trim() || "Beleza & Skincare",
       descricao:
         newSupplierDesc.trim() ||
-        `Oferta selecionada via ${newSupplierSource === "shopee" ? "Shopee Brasil" : newSupplierSource === "aliexpress" ? "AliExpress" : newSupplierSource === "1688" ? "1688.com" : "Banggood"} com ótimo custo-benefício.`,
+        "Produto selecionado pela curadoria LNStore com ótimo custo-benefício.",
       imagem: newSupplierImage.trim() || "/images/products/suporte-magnetico.jpg",
       fornecedorUrl: newSupplierUrl.trim(),
       custoMoeda: newSupplierCurrency,
@@ -494,9 +584,9 @@ export function AdminDashboardClient({
   const handleQuickImportByLink = async () => {
     setQuickImportMsg("");
     setQuickImportErr("");
-    const url = quickImportUrl.trim();
-    if (!url.startsWith("http")) {
-      setQuickImportErr("Cole um link completo (ex.: https://s.shopee.com.br/... ou https://shopee.com.br/...).");
+    const raw = quickImportUrl.trim();
+    if (!/https?:\/\//i.test(raw)) {
+      setQuickImportErr("Cole um link completo (ex.: https://s.shopee.com.br/... ou o texto de compartilhar da Shopee).");
       return;
     }
 
@@ -505,7 +595,7 @@ export function AdminDashboardClient({
       const resp = await fetch("/api/admin/import-link", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url }),
+        body: JSON.stringify({ url: raw }),
       });
       const json = await resp.json();
       if (!resp.ok) {
@@ -522,7 +612,7 @@ export function AdminDashboardClient({
         if (d.preco) setNewSupplierCost(String(d.preco));
         if (d.imagem) setNewSupplierImage(d.imagem);
         if (d.descricao) setNewSupplierDesc(d.descricao);
-        setNewSupplierUrl(d.linkOriginal || url);
+        setNewSupplierUrl(d.linkOriginal || raw);
         setNewSupplierAffiliate(Boolean(d.modoAfiliadoSugerido));
       }
       setQuickImportMsg(json.aviso || "Dados preenchidos automaticamente!");
@@ -2155,23 +2245,87 @@ export function AdminDashboardClient({
           </div>
 
           {/* Sub-bloco B: Cadastro direto Shopee / AliExpress / Banggood / 1688 na vitrine */}
-          <div className="mt-6 border-t border-slate-100 pt-5">
+          <div ref={publishBoxRef} id="publicar-produto-rapido" className="mt-6 border-t border-slate-100 pt-5">
             <h3 className="text-sm font-bold text-slate-950">
-              Publicar Produto Shopee, AliExpress, Banggood ou 1688.com direto na Vitrine (Grátis)
+              Publicar Produto Shopee, AliExpress, Banggood ou 1688.com na Vitrine (Automático)
             </h3>
             <p className="mt-0.5 text-xs text-slate-500">
-              Cole o link de afiliado ou do produto abaixo para preencher automaticamente título,
-              foto, categoria e preço — depois só confira e clique em <strong>+ Adicionar</strong>.
+              Como a Shopee bloqueia servidores externos sem Open API, use a{" "}
+              <strong>Captura em 1 Clique pelo seu navegador</strong> abaixo para puxar{" "}
+              <strong>foto, preço, título e descrição automaticamente</strong> sem digitar nada!
             </p>
+
+            {/* Bloco Destaque: Captura em 1 Clique (Bookmarklet) */}
+            <div className="mt-3 rounded-2xl border-2 border-emerald-300 bg-gradient-to-br from-emerald-50 via-white to-amber-50/40 p-4 shadow-xs">
+              <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+                <div className="space-y-1">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900">
+                    <Sparkles className="h-3 w-3" />
+                    Recomendado para Shopee (Zero Digitação)
+                  </span>
+                  <h4 className="text-sm font-extrabold text-slate-950">
+                    Botão Mágico de Captura em 1 Clique no Navegador
+                  </h4>
+                  <p className="text-xs text-slate-600 leading-relaxed max-w-2xl">
+                    <strong>1.</strong> Arraste o botão dourado ao lado para a{" "}
+                    <strong>barra de favoritos</strong> do Chrome/Edge (só faz isso 1 vez — aperte{" "}
+                    <code className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[10px]">
+                      Ctrl+Shift+B
+                    </code>{" "}
+                    se a barra estiver oculta).
+                    <br />
+                    <strong>2.</strong> Abra qualquer produto na <strong>Shopee</strong> (ou outra
+                    loja) e clique no favorito <strong>Enviar p/ LNStore</strong> — ele lê{" "}
+                    <strong>foto, valor, título e descrição</strong> direto da sua tela e abre aqui
+                    pronto para publicar!
+                  </p>
+                </div>
+
+                <div className="flex flex-col items-stretch sm:items-end gap-2 shrink-0">
+                  <a
+                    ref={bookmarkletLinkRef}
+                    href="#publicar-produto-rapido"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      setQuickImportMsg(
+                        "Arraste este botão com o mouse até a barra de favoritos do navegador (ou clique em 'Copiar código' para criar um favorito)."
+                      );
+                    }}
+                    draggable
+                    title="Arraste este botão para a barra de favoritos do seu navegador"
+                    className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-amber-600 to-orange-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-sm cursor-grab active:cursor-grabbing hover:brightness-105"
+                  >
+                    <Bookmark className="h-4 w-4" />
+                    Enviar p/ LNStore
+                  </a>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        await navigator.clipboard.writeText(bookmarkletCode);
+                        setBookmarkletCopied(true);
+                        setTimeout(() => setBookmarkletCopied(false), 3000);
+                      } catch {
+                        setBookmarkletCopied(false);
+                      }
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    {bookmarkletCopied ? "Código copiado! Cole na URL do favorito" : "Copiar código (manual/celular)"}
+                  </button>
+                </div>
+              </div>
+            </div>
 
             {/* Barra de Importação Automática por Link */}
             <div className="mt-3 rounded-2xl border border-orange-200 bg-orange-50/50 p-4">
               <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                Importação Rápida por Link (cole seu link da Shopee, AliExpress, Alibaba ou Banggood)
+                Ou cole o link / texto de compartilhamento aqui:
               </label>
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
-                  type="url"
+                  type="text"
                   value={quickImportUrl}
                   onChange={(e) => setQuickImportUrl(e.target.value)}
                   onKeyDown={(e) => {
@@ -2180,7 +2334,7 @@ export function AdminDashboardClient({
                       handleQuickImportByLink();
                     }
                   }}
-                  placeholder="https://s.shopee.com.br/... ou https://shopee.com.br/..."
+                  placeholder="https://s.shopee.com.br/... ou cole o texto completo de compartilhar da Shopee"
                   className="flex-1 rounded-xl border border-orange-200 bg-white px-3.5 py-2.5 text-xs focus:border-orange-500 focus:outline-none"
                 />
                 <button
@@ -2208,21 +2362,36 @@ export function AdminDashboardClient({
               {quickImportErr && (
                 <p className="mt-2 text-xs font-semibold text-rose-700">{quickImportErr}</p>
               )}
-              {newSupplierImage && (
-                <div className="mt-3 flex items-center gap-3 rounded-xl bg-white p-2.5 border border-orange-100">
-                  <img
-                    src={newSupplierImage}
-                    alt="Prévia do produto"
-                    className="h-14 w-14 rounded-lg object-cover bg-slate-100 shrink-0"
-                  />
-                  <div className="min-w-0 text-xs">
-                    <p className="font-bold text-slate-900 truncate">
-                      {newSupplierTitle || "Prévia da foto detectada"}
-                    </p>
-                    <p className="text-[11px] text-slate-500">
-                      Foto carregada automaticamente — confira o preço abaixo e clique em + Adicionar.
-                    </p>
+              {(newSupplierImage || newSupplierTitle) && (
+                <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-white p-3 border border-emerald-200 shadow-2xs">
+                  <div className="flex items-center gap-3 min-w-0">
+                    {newSupplierImage && (
+                      <img
+                        src={newSupplierImage}
+                        alt="Prévia do produto"
+                        className="h-16 w-16 rounded-lg object-cover bg-slate-100 shrink-0 border border-slate-200"
+                      />
+                    )}
+                    <div className="min-w-0 text-xs">
+                      <p className="font-bold text-slate-900 truncate">
+                        {newSupplierTitle || "Prévia do produto"}
+                      </p>
+                      <p className="mt-0.5 text-[11px] font-semibold text-emerald-700">
+                        {newSupplierCurrency} {newSupplierCost} • {newSupplierCategory}
+                      </p>
+                      <p className="text-[11px] text-slate-500 truncate">
+                        {newSupplierDesc || "Confira os campos abaixo ou publique agora em 1 clique."}
+                      </p>
+                    </div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={handleAddCustomSupplierProduct}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-700 cursor-pointer shrink-0"
+                  >
+                    <Plus className="h-4 w-4" />
+                    Publicar na Vitrine Agora
+                  </button>
                 </div>
               )}
             </div>

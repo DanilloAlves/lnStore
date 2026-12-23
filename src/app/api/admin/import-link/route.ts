@@ -205,7 +205,11 @@ export async function POST(req: NextRequest) {
 
   try {
     const body = (await req.json()) as { url?: string };
-    const inputUrl = String(body.url || "").trim();
+    const rawInput = String(body.url || "").trim();
+
+    // Aceita tanto URL pura quanto texto colado do botão "Compartilhar" da Shopee/app
+    const extractedUrlMatch = rawInput.match(/https?:\/\/[^\s"'<>]+/i);
+    const inputUrl = extractedUrlMatch ? extractedUrlMatch[0].replace(/[),.;!?]+$/, "") : rawInput;
 
     if (!inputUrl.startsWith("http://") && !inputUrl.startsWith("https://")) {
       return NextResponse.json(
@@ -214,29 +218,55 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // Se o usuário colou o texto de compartilhamento com preço (ex.: "por R$ 39,90 https://s.shopee...")
+    let pastedTextPrice: number | null = null;
+    const pastedPriceMatch = rawInput.match(/R\$\s?(\d{1,4}(?:\.\d{3})*[.,]\d{2})/i);
+    if (pastedPriceMatch?.[1]) {
+      const parsed = Number(pastedPriceMatch[1].replace(/\./g, "").replace(",", "."));
+      if (Number.isFinite(parsed) && parsed > 0) pastedTextPrice = parsed;
+    }
+
     let finalUrl = inputUrl;
     let html = "";
     let fetchBlocked = false;
 
-    try {
-      const resp = await fetch(inputUrl, {
-        headers: {
-          "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
-          Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-          "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
-        },
-        redirect: "follow",
-        signal: AbortSignal.timeout(6500),
-      });
-      finalUrl = resp.url || inputUrl;
-      if (resp.ok) {
-        html = await resp.text();
-      } else {
+    const uaStrategies = [
+      "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",
+      "WhatsApp/2.23.20.0 A",
+      "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+    ];
+
+    for (const ua of uaStrategies) {
+      try {
+        const resp = await fetch(finalUrl, {
+          headers: {
+            "User-Agent": ua,
+            Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.8,en;q=0.7",
+          },
+          redirect: "follow",
+          signal: AbortSignal.timeout(5500),
+        });
+        if (resp.url) finalUrl = resp.url;
+        if (resp.ok) {
+          const candidateHtml = await resp.text();
+          const hasUsefulMeta =
+            /property=["']og:image["']/i.test(candidateHtml) ||
+            /application\/ld\+json/i.test(candidateHtml) ||
+            /down-br\.img\.susercontent\.com/i.test(candidateHtml);
+          if (candidateHtml.length > html.length || hasUsefulMeta) {
+            html = candidateHtml;
+          }
+          if (hasUsefulMeta) {
+            fetchBlocked = false;
+            break;
+          }
+        } else {
+          fetchBlocked = true;
+        }
+      } catch {
         fetchBlocked = true;
       }
-    } catch {
-      fetchBlocked = true;
     }
 
     const fornecedor = detectSupplierFromUrl(finalUrl || inputUrl);
@@ -354,6 +384,7 @@ export async function POST(req: NextRequest) {
 
     // 3. Imagem
     const ogImg =
+      (html && extractMetaTag(html, "property", "og:image:secure_url")) ||
       (html && extractMetaTag(html, "property", "og:image")) ||
       (html && extractMetaTag(html, "name", "twitter:image"));
 
@@ -376,13 +407,29 @@ export async function POST(req: NextRequest) {
     }
 
     // 4. Preço e Moeda
-    let preco: number | null = ld.price ?? null;
+    let preco: number | null = ld.price ?? pastedTextPrice ?? null;
     if (!preco && html) {
       const metaPrice =
         extractMetaTag(html, "property", "product:price:amount") ||
-        extractMetaTag(html, "property", "og:price:amount");
+        extractMetaTag(html, "property", "og:price:amount") ||
+        extractMetaTag(html, "name", "twitter:data1");
       if (metaPrice) {
-        const n = Number(metaPrice.replace(",", "."));
+        const cleanedMeta = metaPrice.replace(/[^\d.,]/g, "");
+        const normalizedMeta = cleanedMeta.includes(",")
+          ? cleanedMeta.replace(/\./g, "").replace(",", ".")
+          : cleanedMeta;
+        const n = Number(normalizedMeta);
+        if (Number.isFinite(n) && n > 0) preco = n;
+      }
+    }
+    if (!preco && html) {
+      const metaDescForPrice =
+        extractMetaTag(html, "property", "og:description") ||
+        extractMetaTag(html, "name", "description") ||
+        "";
+      const descBrl = metaDescForPrice.match(/R\$\s?(\d{1,4}(?:\.\d{3})*[.,]\d{2})/);
+      if (descBrl?.[1]) {
+        const n = Number(descBrl[1].replace(/\./g, "").replace(",", "."));
         if (Number.isFinite(n) && n > 0) preco = n;
       }
     }
@@ -418,7 +465,7 @@ export async function POST(req: NextRequest) {
 
     const aviso =
       faltantes.length > 0
-        ? `Dados parciais puxados${fetchBlocked ? " (o site limita leitura automática)" : ""}. Confira e complete: ${faltantes.join(", ")}.`
+        ? `A Shopee/loja limitou a leitura direta pelo servidor (faltou: ${faltantes.join(", ")}). Dica: use o botão "Enviar p/ LNStore" na barra de favoritos do seu navegador para puxar 100% automático em 1 clique!`
         : "Dados preenchidos automaticamente! Confira os campos e clique em + Adicionar.";
 
     return NextResponse.json({
