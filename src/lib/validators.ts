@@ -64,3 +64,10 @@ export function criarLinkWhatsApp(mensagem: string, numero?: string): string {
   const destino = apenasDigitos(numero || PUBLIC_CONFIG.whatsappNumber) || "5581999999999";
   return `https://wa.me/${destino}?text=${encodeURIComponent(mensagem)}`;
 }
+
+export function criarLinkWhatsAppStudio(mensagem: string): string {
+  const destino =
+    apenasDigitos(PUBLIC_CONFIG.studioWhatsappNumber || PUBLIC_CONFIG.whatsappNumber) ||
+    "5581999999999";
+  return `https://wa.me/${destino}?text=${encodeURIComponent(mensagem)}`;
+}

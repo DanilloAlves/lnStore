@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { ShieldCheck, Sparkles, MessageCircle, Heart } from "lucide-react";
+import { ShieldCheck, Sparkles, MessageCircle, Heart, CalendarHeart } from "lucide-react";
 import { PUBLIC_CONFIG } from "@/lib/config";
-import { criarLinkWhatsApp } from "@/lib/validators";
+import { criarLinkWhatsApp, criarLinkWhatsAppStudio } from "@/lib/validators";
 
 export function Footer() {
   return (
@@ -86,13 +86,24 @@ export function Footer() {
             </p>
             <div className="mt-3 flex flex-col gap-2">
               <a
-                href={criarLinkWhatsApp("Olá Laura! Vim pela LNStore e preciso de atendimento.")}
+                href={criarLinkWhatsAppStudio(
+                  "Olá Laura! Vim pelo site da LNStore e gostaria de agendar um procedimento no Studio Laura Nascimento."
+                )}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#b8824b] to-[#986432] px-4 py-2.5 text-xs font-bold text-white shadow-xs transition hover:brightness-105"
               >
-                <MessageCircle className="h-4 w-4" />
-                Atendimento no WhatsApp
+                <CalendarHeart className="h-4 w-4" />
+                Agendar Procedimento (Studio)
+              </a>
+              <a
+                href={criarLinkWhatsApp("Olá! Vim pela LNStore e preciso de atendimento sobre compras e pedidos.")}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#3b2117] px-4 py-2.5 text-xs font-bold text-[#fdf8f5] shadow-xs transition hover:bg-[#543022]"
+              >
+                <MessageCircle className="h-4 w-4 text-[#e7be8a]" />
+                Atendimento de Compras (Loja)
               </a>
               <a
                 href="https://instagram.com/lauranascimento58"

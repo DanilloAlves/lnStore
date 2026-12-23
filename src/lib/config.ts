@@ -4,9 +4,18 @@ function parseNumberEnv(value: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
 }
 
+const defaultWhatsappNumber = (
+  process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "5581999999999"
+).replace(/\D/g, "");
+
+const studioWhatsappNumber =
+  (process.env.NEXT_PUBLIC_STUDIO_WHATSAPP_NUMBER || "").replace(/\D/g, "") ||
+  defaultWhatsappNumber;
+
 export const PUBLIC_CONFIG = {
   storeName: process.env.NEXT_PUBLIC_STORE_NAME || "LNStore",
-  whatsappNumber: (process.env.NEXT_PUBLIC_WHATSAPP_NUMBER || "5581999999999").replace(/\D/g, ""),
+  whatsappNumber: defaultWhatsappNumber,
+  studioWhatsappNumber,
   pixKey: process.env.NEXT_PUBLIC_PIX_KEY || "contato@lnstore.com.br",
   pixReceiverName: process.env.NEXT_PUBLIC_PIX_RECEIVER_NAME || "LNSTORE COMERCIO",
   pixCity: process.env.NEXT_PUBLIC_PIX_CITY || "RECIFE",

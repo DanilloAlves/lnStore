@@ -23,7 +23,7 @@ import {
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import type { CatalogSource, Product, PublicPaymentOptions } from "@/lib/types";
-import { criarLinkWhatsApp, formatarBRL } from "@/lib/validators";
+import { criarLinkWhatsAppStudio, formatarBRL } from "@/lib/validators";
 
 interface StorefrontClientProps {
   initialProducts: Product[];
@@ -182,8 +182,8 @@ export function StorefrontClient({
     });
   };
 
-  const whatsAgendamento = criarLinkWhatsApp(
-    "Olá Laura! Vim pelo site da LNStore e gostaria de agendar um horário ou tirar uma dúvida sobre os produtos e serviços do Studio Laura Nascimento."
+  const whatsAgendamento = criarLinkWhatsAppStudio(
+    "Olá Laura! Vim pelo site da LNStore e gostaria de agendar um horário para um procedimento no Studio Laura Nascimento."
   );
 
   return (
@@ -301,7 +301,7 @@ export function StorefrontClient({
                     className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-[#b8824b] to-[#986432] px-3 py-1 text-[11px] font-bold text-white shadow-xs transition hover:brightness-105"
                   >
                     <MessageCircle className="h-3 w-3" />
-                    Falar agora
+                    Agendar
                   </a>
                 </div>
               </div>
