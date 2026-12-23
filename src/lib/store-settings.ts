@@ -632,6 +632,17 @@ export function getPublicPaymentOptions(runtime: EffectiveStoreRuntime): PublicP
   };
 }
 
+function cleanSupplierImageUrl(url: string): string {
+  const trimmed = (url || "").trim();
+  if (!trimmed) return "/images/products/suporte-magnetico.jpg";
+  if (/susercontent\.com\/file\//i.test(trimmed)) {
+    return trimmed
+      .replace(/@resize_[^/?#]+/i, "")
+      .replace(/_tn(?=(\.[a-z]+)?($|\?))/i, "");
+  }
+  return trimmed;
+}
+
 /**
  * Converte produtos cadastrados de Banggood / 1688.com (em USD ou CNY Yuan)
  * em produtos completos com precificação automática Brasil e filtro anti-adulto.
@@ -735,8 +746,8 @@ export function buildCustomSupplierProducts(runtime: EffectiveStoreRuntime): Pro
           "Preço atualizado em Reais (BRL)",
           "Compra segura • Acompanhamento pelo WhatsApp",
         ],
-        imagemPrincipal: item.imagem,
-        galeria: [item.imagem],
+        imagemPrincipal: cleanSupplierImageUrl(item.imagem),
+        galeria: [cleanSupplierImageUrl(item.imagem)],
         precoUsd: custoEmUsd,
         precoBrl: pricing.precoSugeridoBrl,
         precoOriginalBrl: pricing.precoOriginalBrl,
@@ -760,7 +771,7 @@ export function buildCustomSupplierProducts(runtime: EffectiveStoreRuntime): Pro
             vid: `${item.fonte.toUpperCase()}-${item.id}`,
             sku: item.sku,
             nome: "Padrão",
-            imagem: item.imagem,
+            imagem: cleanSupplierImageUrl(item.imagem),
             precoUsd: custoEmUsd,
             precoBrl: pricing.precoSugeridoBrl,
             estoque: 40,

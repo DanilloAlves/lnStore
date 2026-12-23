@@ -51,7 +51,7 @@ var r=im.getBoundingClientRect();
 var w=Math.max(r.width,im.naturalWidth||0),h=Math.max(r.height,im.naturalHeight||0);
 if(w<180||h<180||r.top>1100)return;
 var bonus=/susercontent\\.com\\/file\\/|alicdn\\.com\\/kf\\/|staticbg\\.com|shopee\\.com\\.br\\/file\\//i.test(src)?500000:0;
-imgs.push({s:src.replace(/_tn(?=(\\.[a-z]+)?$)/i,''),a:w*h+bonus-(Math.max(0,r.top)*80)});
+imgs.push({s:src.replace(/@resize_[^/?#]+/i,'').replace(/_tn(?=(\\.[a-z]+)?$)/i,''),a:w*h+bonus-(Math.max(0,r.top)*80)});
 });
 imgs.sort(function(a,b){return b.a-a.a});
 var image=(imgs[0]&&imgs[0].s)||ld.i||gm('property','og:image:secure_url')||gm('property','og:image')||'';
@@ -83,28 +83,34 @@ export function guessBeautyOrStoreCategory(title: string): string {
   if (/(unha|manicure|pedicure|esmalte|nail|cabine uv|cabine led|polygel|lixa eletrica)/.test(t)) {
     return "Unhas & Manicure";
   }
+  if (/(vestido|macacao|macaquinho|blusa|calca|saia|bolsa|sapato|sandalia|tenis|brinco|colar|pulseira|biquini|conjunto feminino|cropped|jaqueta|casaco|plus size|frente unica|madrinha)/.test(t)) {
+    return "Moda & Acessórios";
+  }
   if (/(skincare|pele|facial|serum|limpeza de pele|dermaplaning|hidratante|protetor solar|mascara facial|beauty|cosmetic|creme|shampoo|cabelo|perfume|batom|gloss)/.test(t)) {
     return "Beleza & Skincare";
   }
-  if (/(spa|ventosa|massagem|massageador|aromaterapia|difusor|oleo essencial|relaxante|escalda pes)/.test(t)) {
+  if (/(\bspa\b|ventosa|massagem|massageador|aromaterapia|difusor|oleo essencial|relaxante|escalda pes)/.test(t)) {
     return "Bem-Estar & Spa";
   }
-  if (/(carro|veicular|automotivo|pneu|painel|volante|car |vehicle)/.test(t)) {
+  if (/(creatina|whey|proteina|suplemento|academia|treino|fitness|esporte|garrafa termica)/.test(t)) {
+    return "Esporte & Bem-Estar";
+  }
+  if (/(carro|veicular|automotivo|pneu|painel|volante|\bcar\b|vehicle)/.test(t)) {
     return "Automotivo";
   }
   if (/(lavadora|compressor|inflador|parafusadeira|furadeira|ferramenta|garagem|chave)/.test(t)) {
     return "Ferramentas & Garagem";
   }
-  if (/(luminaria|led|lampada|sensor|abajur|luz)/.test(t)) {
+  if (/(luminaria|\bled\b|lampada|sensor|abajur|\bluz\b)/.test(t)) {
     return "Iluminação & Smart Home";
   }
   if (/(notebook|laptop|usb|hub|teclado|mouse|escritorio|mesa|cabo|suporte celular|fone|relogio)/.test(t)) {
     return "Tech & Escritório";
   }
-  if (/(processador|alho|azeite|borrifador|seladora|cozinha|panela|faca|liquidificador|garrafa)/.test(t)) {
+  if (/(processador|alho|azeite|borrifador|seladora|cozinha|panela|faca|liquidificador)/.test(t)) {
     return "Cozinha Prática";
   }
-  if (/(pet|cachorro|gato|racao|pelo|coleira|dog|cat)/.test(t)) {
+  if (/(\bpet\b|\bpets\b|cachorro|gato|racao|tira pelos|coleira|\bdog\b|\bcat\b)/.test(t)) {
     return "Pet Shop";
   }
   return "Casa & Organização";

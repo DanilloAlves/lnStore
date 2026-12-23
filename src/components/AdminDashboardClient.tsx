@@ -623,6 +623,18 @@ export function AdminDashboardClient({
     }
   };
 
+  const updateCustomSupplierCategory = (id: string, categoria: string) => {
+    if (!form) return;
+    const updatedForm: ManagerSettings = {
+      ...form,
+      customSupplierProducts: form.customSupplierProducts.map((p) =>
+        p.id === id ? { ...p, categoria } : p
+      ),
+    };
+    setForm(updatedForm);
+    void saveSettingsPayload(updatedForm, `Categoria atualizada para "${categoria}"!`);
+  };
+
   const removeCustomSupplierProduct = (id: string) => {
     if (!form) return;
     const updatedForm: ManagerSettings = {
@@ -2581,7 +2593,7 @@ export function AdminDashboardClient({
                       <img
                         src={item.imagem}
                         alt={item.titulo}
-                        className="h-12 w-12 rounded-lg object-cover bg-white border border-slate-200 shrink-0"
+                        className="h-12 w-12 rounded-lg object-contain bg-white border border-slate-200 p-0.5 shrink-0"
                       />
                       <div className="min-w-0">
                         <div className="flex items-center gap-2">
@@ -2599,8 +2611,23 @@ export function AdminDashboardClient({
                           </span>
                           <span className="font-bold text-slate-900 truncate">{item.titulo}</span>
                         </div>
-                        <p className="mt-0.5 text-slate-500">
-                          {item.categoria} •{" "}
+                        <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-500">
+                          <select
+                            value={item.categoria}
+                            onChange={(e) => updateCustomSupplierCategory(item.id, e.target.value)}
+                            aria-label={`Alterar categoria de ${item.titulo}`}
+                            className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700"
+                          >
+                            {!PRIORITY_CATEGORY_PRESETS.some((p) => p.nomePt === item.categoria) && (
+                              <option value={item.categoria}>{item.categoria}</option>
+                            )}
+                            {PRIORITY_CATEGORY_PRESETS.map((p) => (
+                              <option key={p.id} value={p.nomePt}>
+                                {p.nomePt}
+                              </option>
+                            ))}
+                          </select>
+                          <span>•</span>
                           <strong>
                             {item.custoMoeda === "BRL"
                               ? `R$ ${item.custoOriginal.toFixed(2)}`
@@ -2608,8 +2635,10 @@ export function AdminDashboardClient({
                                 ? `¥ ${item.custoOriginal.toFixed(2)}`
                                 : `US$ ${item.custoOriginal.toFixed(2)}`}
                           </strong>
-                          {item.modoAfiliado ? " (Link Afiliado • preço direto)" : " (Revenda)"}
-                          {" • "}
+                          <span>
+                            {item.modoAfiliado ? "(Link Afiliado • preço direto)" : "(Revenda)"}
+                          </span>
+                          <span>•</span>
                           <Link
                             href={`/produto/${encodeURIComponent(item.id)}`}
                             target="_blank"
@@ -2619,7 +2648,7 @@ export function AdminDashboardClient({
                           </Link>
                           {item.fornecedorUrl && (
                             <>
-                              {" • "}
+                              <span>•</span>
                               <a
                                 href={item.fornecedorUrl}
                                 target="_blank"
@@ -2630,7 +2659,7 @@ export function AdminDashboardClient({
                               </a>
                             </>
                           )}
-                        </p>
+                        </div>
                       </div>
                     </div>
                     <button

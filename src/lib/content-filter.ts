@@ -41,6 +41,13 @@ export const PRIORITY_CATEGORY_PRESETS: PriorityCategoryPreset[] = [
     ptKeywords: ["kit ventosaterapia", "difusor aromatizador", "massageador relaxante"],
   },
   {
+    id: "moda-acessorios",
+    nomePt: "Moda & Acessórios",
+    descricao: "Vestidos, macacões, bolsas, semijoias e acessórios femininos selecionados",
+    cjKeywords: ["women elegant dress", "women handbag", "gold jewelry necklace"],
+    ptKeywords: ["vestido feminino elegante", "bolsa feminina", "acessorios femininos"],
+  },
+  {
     id: "casa-organizacao",
     nomePt: "Casa & Organização",
     descricao: "Organizadores acrílicos de maquiagem, giratórios e utilidades para casa",

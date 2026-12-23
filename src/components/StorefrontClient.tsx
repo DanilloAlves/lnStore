@@ -480,13 +480,13 @@ export function StorefrontClient({
                 >
                   <Link
                     href={`/produto/${encodeURIComponent(product.id)}`}
-                    className="relative block aspect-square overflow-hidden bg-white p-2 border-b border-[#f2e2d8]"
+                    className="relative flex aspect-square w-full items-center justify-center overflow-hidden bg-white p-2 border-b border-[#f2e2d8]"
                   >
                     <img
                       src={product.imagemPrincipal}
                       alt={product.titulo}
                       loading="lazy"
-                      className="h-full w-full object-contain transition duration-300 group-hover:scale-[1.03]"
+                      className="max-h-full max-w-full object-contain transition duration-300 group-hover:scale-[1.03]"
                     />
                     {product.badge && (
                       <span className="absolute left-3 top-3 rounded-full bg-[#3b2117]/90 px-2.5 py-1 text-[11px] font-bold text-[#fdf8f5] backdrop-blur">

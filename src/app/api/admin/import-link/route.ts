@@ -57,19 +57,25 @@ function guessCategoryFromTitle(title: string): string {
   if (/(unha|manicure|pedicure|esmalte|nail|cabine uv|cabine led|polygel|lixa eletrica)/.test(t)) {
     return "Unhas & Manicure";
   }
+  if (/(vestido|macacao|macaquinho|blusa|calca|saia|bolsa|sapato|sandalia|tenis|brinco|colar|pulseira|biquini|conjunto feminino|cropped|jaqueta|casaco|plus size|frente unica|madrinha)/.test(t)) {
+    return "Moda & Acessórios";
+  }
   if (/(skincare|pele|facial|serum|limpeza de pele|dermaplaning|hidratante|protetor solar|mascara facial|beauty|cosmetic)/.test(t)) {
     return "Beleza & Skincare";
   }
-  if (/(spa|ventosa|massagem|massageador|aromaterapia|difusor|oleo essencial|relaxante|escalda pes)/.test(t)) {
+  if (/(\bspa\b|ventosa|massagem|massageador|aromaterapia|difusor|oleo essencial|relaxante|escalda pes)/.test(t)) {
     return "Bem-Estar & Spa";
   }
-  if (/(carro|veicular|automotivo|pneu|painel|volante|car |vehicle)/.test(t)) {
+  if (/(creatina|whey|proteina|suplemento|garrafa termica|academia|treino|elastico|fitness|esporte)/.test(t)) {
+    return "Esporte & Bem-Estar";
+  }
+  if (/(carro|veicular|automotivo|pneu|painel|volante|\bcar\b|vehicle)/.test(t)) {
     return "Automotivo";
   }
   if (/(lavadora|compressor|inflador|parafusadeira|furadeira|ferramenta|garagem|chave)/.test(t)) {
     return "Ferramentas & Garagem";
   }
-  if (/(luminaria|led|lampada|sensor|abajur|luz)/.test(t)) {
+  if (/(luminaria|\bled\b|lampada|sensor|abajur|\bluz\b)/.test(t)) {
     return "Iluminação & Smart Home";
   }
   if (/(notebook|laptop|usb|hub|teclado|mouse|escritorio|mesa|cabo|suporte celular)/.test(t)) {
@@ -78,11 +84,8 @@ function guessCategoryFromTitle(title: string): string {
   if (/(processador|alho|azeite|borrifador|seladora|cozinha|panela|faca|liquidificador)/.test(t)) {
     return "Cozinha Prática";
   }
-  if (/(pet|cachorro|gato|racao|pelo|coleira|dog|cat)/.test(t)) {
+  if (/(\bpet\b|\bpets\b|cachorro|gato|racao|tira pelos|coleira|\bdog\b|\bcat\b)/.test(t)) {
     return "Pet Shop";
-  }
-  if (/(garrafa termica|academia|treino|elastico|fitness|esporte)/.test(t)) {
-    return "Esporte & Bem-Estar";
   }
   return "Casa & Organização";
 }
