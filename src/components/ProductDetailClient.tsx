@@ -136,11 +136,11 @@ export function ProductDetailClient({
       <div className="mt-6 grid gap-10 lg:grid-cols-12">
         {/* Galeria */}
         <div className="lg:col-span-6 space-y-3">
-          <div className="overflow-hidden rounded-3xl border border-[#ead6ca] bg-white shadow-2xs">
+          <div className="overflow-hidden rounded-3xl border border-[#ead6ca] bg-white p-3 shadow-2xs">
             <img
               src={selectedImage}
               alt={product.titulo}
-              className="aspect-[4/3] w-full object-cover"
+              className="aspect-square w-full object-contain"
             />
           </div>
 
@@ -155,7 +155,7 @@ export function ProductDetailClient({
                     selectedImage === imgUrl ? "border-[#b57e48]" : "border-[#ead6ca]"
                   }`}
                 >
-                  <img src={imgUrl} alt="" className="h-full w-full object-cover" />
+                  <img src={imgUrl} alt="" className="h-full w-full object-contain bg-white p-0.5" />
                 </button>
               ))}
             </div>

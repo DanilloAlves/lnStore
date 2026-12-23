@@ -772,7 +772,7 @@ export function CheckoutClient({
                   <img
                     src={item.imagem}
                     alt={item.titulo}
-                    className="h-14 w-14 rounded-lg object-cover bg-[#faf0ea] shrink-0"
+                    className="h-14 w-14 rounded-lg border border-[#f2e2d8] bg-white p-0.5 object-contain shrink-0"
                   />
                   <div className="flex-1 min-w-0">
                     <p className="line-clamp-1 text-xs font-bold text-[#3b2117]">{item.titulo}</p>

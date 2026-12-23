@@ -99,7 +99,7 @@ export function CartDrawer() {
                   <img
                     src={item.imagem}
                     alt={item.titulo}
-                    className="h-20 w-20 rounded-lg object-cover bg-[#faf0ea] shrink-0"
+                    className="h-20 w-20 rounded-lg border border-[#f2e2d8] bg-white p-1 object-contain shrink-0"
                   />
                   <div className="flex flex-1 flex-col justify-between min-w-0">
                     <div>
