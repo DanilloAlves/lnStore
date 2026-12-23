@@ -1,8 +1,15 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
+  --background: #fdf8f5;
+  --foreground: #3b2117;
+  --brand-espresso: #3b2117;
+  --brand-cocoa: #6e4b3c;
+  --brand-gold: #b57e48;
+  --brand-gold-dark: #946232;
+  --brand-gold-soft: #e9c597;
+  --brand-rose: #f6e4da;
+  --brand-border: #ead6ca;
 }
 
 @layer base {
@@ -16,4 +23,13 @@
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
   }
+
+  ::selection {
+    background-color: #f2d5c4;
+    color: #3b2117;
+  }
+}
+
+.font-serif-brand {
+  font-family: var(--font-playfair), Georgia, serif;
 }

@@ -13,6 +13,41 @@ export interface PriorityCategoryPreset {
 
 export const PRIORITY_CATEGORY_PRESETS: PriorityCategoryPreset[] = [
   {
+    id: "beleza-skincare",
+    nomePt: "Beleza & Skincare",
+    descricao: "Limpeza de pele, séruns, massageadores faciais, dermaplaning e autocuidado",
+    cjKeywords: ["facial cleanser brush", "skincare serum", "jade roller facial"],
+    ptKeywords: ["limpeza de pele eletrica", "kit skincare facial", "massageador facial"],
+  },
+  {
+    id: "cilios-sobrancelhas",
+    nomePt: "Cílios & Sobrancelhas",
+    descricao: "Extensão de cílios, pinças de precisão, espelhos LED e acessórios de design",
+    cjKeywords: ["eyelash extension kit", "led makeup mirror", "eyebrow trimmer"],
+    ptKeywords: ["espelho led maquiagem", "kit extensao cilios", "design sobrancelha"],
+  },
+  {
+    id: "unhas-manicure",
+    nomePt: "Unhas & Manicure",
+    descricao: "Cabines LED/UV, kits de unhas em gel, lixadeiras elétricas e organizadores",
+    cjKeywords: ["uv led nail lamp", "nail drill electric", "gel nail kit"],
+    ptKeywords: ["cabine led unha em gel", "motor lixadeira unha", "kit unha em gel"],
+  },
+  {
+    id: "bem-estar-spa",
+    nomePt: "Bem-Estar & Spa",
+    descricao: "Spa dos pés, ventosaterapia, aromaterapia, massagem relaxante e autocuidado",
+    cjKeywords: ["cupping therapy set", "essential oil diffuser", "foot spa massager"],
+    ptKeywords: ["kit ventosaterapia", "difusor aromatizador", "massageador relaxante"],
+  },
+  {
+    id: "casa-organizacao",
+    nomePt: "Casa & Organização",
+    descricao: "Organizadores acrílicos de maquiagem, giratórios e utilidades para casa",
+    cjKeywords: ["makeup organizer acrylic", "kitchen organizer", "storage organizer"],
+    ptKeywords: ["organizador maquiagem acrilico", "organizador giratorio", "caixa organizadora"],
+  },
+  {
     id: "automotivo",
     nomePt: "Automotivo",
     descricao: "Suportes magnéticos, aspiradores veiculares, organizadores e acessórios de carro",
@@ -20,11 +55,11 @@ export const PRIORITY_CATEGORY_PRESETS: PriorityCategoryPreset[] = [
     ptKeywords: ["suporte magnetico veicular", "aspirador portatil carro", "organizador carro"],
   },
   {
-    id: "casa-organizacao",
-    nomePt: "Casa & Organização",
-    descricao: "Organizadores giratórios, caixas acrílicas, utilidades para cozinha e armários",
-    cjKeywords: ["kitchen organizer", "fridge organizer", "storage organizer"],
-    ptKeywords: ["organizador giratorio cozinha", "organizador geladeira acrilico", "caixa organizadora"],
+    id: "iluminacao-smart",
+    nomePt: "Iluminação & Smart Home",
+    descricao: "Ring lights, barras LED com sensor de presença e luminárias decorativas",
+    cjKeywords: ["ring light studio", "motion sensor led light", "desk lamp"],
+    ptKeywords: ["ring light mesa", "luminaria led sensor presenca", "luminaria mesa led"],
   },
   {
     id: "ferramentas-garagem",
@@ -34,16 +69,9 @@ export const PRIORITY_CATEGORY_PRESETS: PriorityCategoryPreset[] = [
     ptKeywords: ["lavadora alta pressao portatil bateria", "compressor ar portatil pneu", "parafusadeira sem fio"],
   },
   {
-    id: "iluminacao-smart",
-    nomePt: "Iluminação & Smart Home",
-    descricao: "Barras LED com sensor de presença, luminárias magnéticas e automação",
-    cjKeywords: ["motion sensor led light", "magnetic led light bar", "desk lamp"],
-    ptKeywords: ["luminaria led sensor presenca", "barra led magnetica recarregavel", "luminaria mesa led"],
-  },
-  {
     id: "tech-escritorio",
     nomePt: "Tech & Escritório",
-    descricao: "Suportes de notebook, organizadores de cabos, hubs USB-C e gadgets",
+    descricao: "Suportes de notebook, organizadores de mesa, hubs USB-C e gadgets",
     cjKeywords: ["laptop stand", "desk organizer", "usb c hub"],
     ptKeywords: ["suporte notebook aluminio", "hub usb c", "organizador mesa escritorio"],
   },
@@ -63,7 +91,7 @@ export const PRIORITY_CATEGORY_PRESETS: PriorityCategoryPreset[] = [
   },
   {
     id: "esporte-bem-estar",
-    nomePt: "Esporte & Bem-Estar",
+    nomePt: "Esporte & Fitness",
     descricao: "Garrafas térmicas, faixas elásticas e acessórios fitness",
     cjKeywords: ["insulated water bottle", "resistance bands fitness", "jump rope digital"],
     ptKeywords: ["garrafa termica inox academia", "kit elastico treino", "pistola massageadora"],
@@ -71,9 +99,10 @@ export const PRIORITY_CATEGORY_PRESETS: PriorityCategoryPreset[] = [
 ];
 
 export const DEFAULT_PRIORITY_CATEGORY_IDS = [
-  "automotivo",
+  "beleza-skincare",
+  "cilios-sobrancelhas",
+  "unhas-manicure",
   "casa-organizacao",
-  "ferramentas-garagem",
 ];
 
 // Palavras bloqueadas com correspondência de palavra inteira (\b...\b) para evitar falsos positivos (ex.: "unisex")

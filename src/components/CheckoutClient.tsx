@@ -109,7 +109,7 @@ export function CheckoutClient({
     }
   };
 
-  // Busca automática de endereço (ViaCEP) + cálculo de frete CJ ao completar 8 dígitos
+  // Busca automática de endereço (ViaCEP) + cálculo de frete ao completar 8 dígitos
   useEffect(() => {
     const digits = apenasDigitos(customer.cep);
     if (digits.length !== 8) return;
@@ -153,12 +153,12 @@ export function CheckoutClient({
     setErrorMsg("");
 
     if (items.length === 0) {
-      setErrorMsg("Seu carrinho está vazio.");
+      setErrorMsg("Sua sacola está vazia.");
       return;
     }
 
     if (!validarCPF(customer.cpf)) {
-      setErrorMsg("Informe um CPF válido (obrigatório para envio internacional no Brasil).");
+      setErrorMsg("Informe um CPF válido (obrigatório para envio no Brasil).");
       return;
     }
 
@@ -171,8 +171,8 @@ export function CheckoutClient({
       id: "cjpacket-br-standard",
       nome:
         subtotalBrl >= freeShippingThresholdBrl
-          ? "CJPacket Brasil Standard (Frete Grátis)"
-          : "CJPacket Brasil Standard",
+          ? "Entrega Standard Rastreada (Frete Grátis)"
+          : "Entrega Standard Rastreada",
       transportadoraCJ: "CJPacket Ordinary",
       prazoDias: "14 a 24 dias corridos",
       valorUsd: subtotalBrl >= freeShippingThresholdBrl ? 0 : 3.4,
@@ -248,24 +248,24 @@ export function CheckoutClient({
 
     return (
       <main className="mx-auto max-w-4xl px-4 py-10">
-        <div className="rounded-3xl border border-emerald-200 bg-white p-6 sm:p-10 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-100 pb-6">
+        <div className="rounded-3xl border border-[#dfbfb0] bg-white p-6 sm:p-10 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#f2e2d8] pb-6">
             <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#f6e4da] text-[#986432]">
                 <CheckCircle2 className="h-7 w-7" />
               </div>
               <div>
-                <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+                <p className="text-xs font-bold uppercase tracking-wider text-[#a6723e]">
                   Pedido gerado com sucesso
                 </p>
-                <h1 className="text-2xl font-extrabold text-slate-950">
+                <h1 className="font-serif-brand text-2xl font-bold text-[#3b2117]">
                   Pedido {createdOrder.orderNumber}
                 </h1>
               </div>
             </div>
             <div className="text-right">
-              <p className="text-xs text-slate-500">Total a pagar no Pix</p>
-              <p className="text-3xl font-extrabold text-emerald-700">
+              <p className="text-xs text-[#7d5847]">Total a pagar no Pix</p>
+              <p className="text-3xl font-extrabold text-[#986432]">
                 {formatarBRL(createdOrder.totalBrl)}
               </p>
             </div>
@@ -273,20 +273,20 @@ export function CheckoutClient({
 
           <div className="mt-8 grid gap-8 md:grid-cols-12">
             {/* QR Code Pix */}
-            <div className="md:col-span-5 flex flex-col items-center rounded-2xl border border-slate-200 bg-slate-50 p-6 text-center">
-              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-700">
-                <QrCode className="h-4 w-4 text-emerald-600" />
+            <div className="md:col-span-5 flex flex-col items-center rounded-2xl border border-[#ead6ca] bg-[#fdf8f5] p-6 text-center">
+              <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#6e4b3c]">
+                <QrCode className="h-4 w-4 text-[#b57e48]" />
                 Escaneie com o app do banco
               </span>
-              <div className="mt-4 rounded-2xl bg-white p-3 shadow-xs border border-slate-200">
+              <div className="mt-4 rounded-2xl border border-[#ead6ca] bg-white p-3 shadow-2xs">
                 <img
                   src={createdOrder.pixQrCodeDataUrl}
                   alt={`QR Code Pix do pedido ${createdOrder.orderNumber}`}
                   className="h-56 w-56"
                 />
               </div>
-              <p className="mt-3 text-xs text-slate-600">
-                Recebedor: <strong>{PUBLIC_CONFIG.pixReceiverName}</strong>
+              <p className="mt-3 text-xs text-[#6e4b3c]">
+                Recebedor: <strong className="text-[#3b2117]">{PUBLIC_CONFIG.pixReceiverName}</strong>
                 <br />
                 Chave Pix: <span className="font-mono">{PUBLIC_CONFIG.pixKey}</span>
               </p>
@@ -295,10 +295,10 @@ export function CheckoutClient({
             {/* Copia e cola + WhatsApp */}
             <div className="md:col-span-7 flex flex-col justify-between space-y-5">
               <div>
-                <h2 className="text-base font-bold text-slate-950">
+                <h2 className="text-base font-bold text-[#3b2117]">
                   1. Copie o código Pix Copia e Cola
                 </h2>
-                <p className="mt-1 text-xs text-slate-600">
+                <p className="mt-1 text-xs text-[#6e4b3c]">
                   Abra o aplicativo do seu banco, escolha <strong>Pix Copia e Cola</strong> e cole o
                   código abaixo com o valor exato já preenchido.
                 </p>
@@ -308,16 +308,16 @@ export function CheckoutClient({
                     type="text"
                     readOnly
                     value={createdOrder.pixPayload}
-                    className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-xs text-slate-700"
+                    className="flex-1 rounded-xl border border-[#ead6ca] bg-[#fdf8f5] px-3 py-2.5 font-mono text-xs text-[#3b2117]"
                   />
                   <button
                     type="button"
                     onClick={() => handleCopyPix(createdOrder.pixPayload)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-slate-800 cursor-pointer shrink-0"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#3b2117] px-4 py-2.5 text-xs font-bold text-[#fdf8f5] transition hover:bg-[#543022] cursor-pointer shrink-0"
                   >
                     {copiedPix ? (
                       <>
-                        <Check className="h-4 w-4 text-emerald-400" />
+                        <Check className="h-4 w-4 text-[#e7be8a]" />
                         Copiado!
                       </>
                     ) : (
@@ -330,25 +330,25 @@ export function CheckoutClient({
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-xs text-slate-700 space-y-1.5">
-                <p className="font-bold text-slate-900">Status de integração CJ Dropshipping:</p>
+              <div className="rounded-2xl border border-[#ead6ca] bg-[#faf0ea] p-4 text-xs text-[#6e4b3c] space-y-1.5">
+                <p className="font-bold text-[#3b2117]">Status do pedido:</p>
                 <p>{createdOrder.cjSyncMessage}</p>
               </div>
 
               <div className="space-y-2.5">
-                <h2 className="text-base font-bold text-slate-950">
+                <h2 className="text-base font-bold text-[#3b2117]">
                   2. Envie o comprovante no WhatsApp
                 </h2>
-                <p className="text-xs text-slate-600">
+                <p className="text-xs text-[#6e4b3c]">
                   Clique abaixo para enviar seu comprovante com todos os dados do pedido já
-                  preenchidos e agilizar o envio internacional.
+                  preenchidos e agilizar o envio.
                 </p>
 
                 <a
                   href={criarLinkWhatsApp(msgComprovante)}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#b8824b] to-[#986432] px-5 py-3.5 text-sm font-bold text-white shadow-sm transition hover:brightness-105"
                 >
                   <MessageCircle className="h-5 w-5" />
                   Enviar Comprovante no WhatsApp
@@ -357,14 +357,14 @@ export function CheckoutClient({
                 <div className="grid gap-2 sm:grid-cols-2 pt-1">
                   <Link
                     href={`/rastreio?codigo=${encodeURIComponent(createdOrder.orderNumber)}`}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[#ead6ca] bg-white px-4 py-2.5 text-xs font-bold text-[#3b2117] hover:bg-[#faf0ea]"
                   >
-                    <PackageSearch className="h-4 w-4 text-emerald-600" />
+                    <PackageSearch className="h-4 w-4 text-[#b57e48]" />
                     Acompanhar Pedido
                   </Link>
                   <Link
                     href="/"
-                    className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-800 hover:bg-slate-50"
+                    className="inline-flex items-center justify-center rounded-xl border border-[#ead6ca] bg-white px-4 py-2.5 text-xs font-bold text-[#3b2117] hover:bg-[#faf0ea]"
                   >
                     Voltar para a Loja
                   </Link>
@@ -377,21 +377,23 @@ export function CheckoutClient({
     );
   }
 
-  // === CARRINHO VAZIO ===
+  // === SACOLA VAZIA ===
   if (items.length === 0) {
     return (
       <main className="mx-auto max-w-2xl px-4 py-16 text-center">
-        <div className="rounded-3xl border border-slate-200 bg-white p-10 shadow-xs">
-          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+        <div className="rounded-3xl border border-[#ead6ca] bg-white p-10 shadow-2xs">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#f6e4da] text-[#b57e48]">
             <ShoppingBag className="h-7 w-7" />
           </div>
-          <h1 className="mt-4 text-xl font-extrabold text-slate-950">Seu carrinho está vazio</h1>
-          <p className="mt-2 text-sm text-slate-600">
-            Adicione pelo menos um produto na vitrine para calcular o frete e gerar o Pix.
+          <h1 className="font-serif-brand mt-4 text-2xl font-bold text-[#3b2117]">
+            Sua sacola está vazia
+          </h1>
+          <p className="mt-2 text-sm text-[#6e4b3c]">
+            Adicione pelo menos um produto na vitrine para calcular o frete e finalizar seu pedido.
           </p>
           <Link
             href="/#vitrine"
-            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800"
+            className="mt-6 inline-flex items-center gap-2 rounded-xl bg-[#3b2117] px-5 py-3 text-sm font-bold text-[#fdf8f5] hover:bg-[#543022]"
           >
             Ir para a Vitrine
           </Link>
@@ -411,22 +413,26 @@ export function CheckoutClient({
     Math.round((subtotalBrl - descontoPixBrl + freteAtualBrl) * 100) / 100
   );
 
+  const inputClass =
+    "w-full rounded-xl border border-[#ead6ca] bg-[#fdf8f5] px-3.5 py-2.5 text-sm text-[#3b2117] placeholder:text-[#a58677] focus:border-[#b57e48] focus:bg-white focus:outline-none";
+
   return (
     <main className="mx-auto max-w-6xl px-4 py-8">
       <Link
         href="/"
-        className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-950"
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6e4b3c] hover:text-[#3b2117]"
       >
         <ArrowLeft className="h-4 w-4" />
         Continuar comprando
       </Link>
 
       <div className="mt-4">
-        <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-950">
+        <h1 className="font-serif-brand text-2xl sm:text-3xl font-bold tracking-tight text-[#3b2117]">
           Finalizar Pedido
         </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Preencha seus dados de entrega e escolha pagar via Pix ou Cartão de Crédito (Mercado Pago).
+        <p className="mt-1 text-sm text-[#6e4b3c]">
+          Preencha seus dados de entrega e escolha pagar via Pix ou Cartão de Crédito (Mercado
+          Pago).
         </p>
       </div>
 
@@ -441,16 +447,17 @@ export function CheckoutClient({
           )}
 
           {/* Dados pessoais */}
-          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
-            <h2 className="text-base font-bold text-slate-950">1. Dados do Destinatário</h2>
-            <p className="mt-1 text-xs text-slate-500">
-              O CPF é exigido pela Receita Federal e pelos Correios para liberar encomendas
-              internacionais.
+          <section className="rounded-3xl border border-[#ead6ca] bg-white p-6 shadow-2xs">
+            <h2 className="font-serif-brand text-lg font-bold text-[#3b2117]">
+              1. Dados do Destinatário
+            </h2>
+            <p className="mt-1 text-xs text-[#7d5847]">
+              O CPF é exigido pela Receita Federal e pelos Correios para liberar encomendas.
             </p>
 
             <div className="mt-5 grid gap-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                <label className="block text-xs font-bold text-[#6e4b3c] mb-1.5">
                   Nome Completo *
                 </label>
                 <input
@@ -459,12 +466,12 @@ export function CheckoutClient({
                   value={customer.nomeCompleto}
                   onChange={(e) => updateField("nomeCompleto", e.target.value)}
                   placeholder="Ex.: Maria Clara Silva"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  className={inputClass}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">CPF *</label>
+                <label className="block text-xs font-bold text-[#6e4b3c] mb-1.5">CPF *</label>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -472,12 +479,12 @@ export function CheckoutClient({
                   value={customer.cpf}
                   onChange={(e) => updateField("cpf", formatarCPF(e.target.value))}
                   placeholder="000.000.000-00"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  className={inputClass}
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                <label className="block text-xs font-bold text-[#6e4b3c] mb-1.5">
                   WhatsApp com DDD *
                 </label>
                 <input
@@ -487,12 +494,12 @@ export function CheckoutClient({
                   value={customer.whatsapp}
                   onChange={(e) => updateField("whatsapp", formatarTelefoneBR(e.target.value))}
                   placeholder="(81) 99999-9999"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  className={inputClass}
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                <label className="block text-xs font-bold text-[#6e4b3c] mb-1.5">
                   E-mail (para receber atualizações de rastreio) *
                 </label>
                 <input
@@ -501,19 +508,21 @@ export function CheckoutClient({
                   value={customer.email}
                   onChange={(e) => updateField("email", e.target.value)}
                   placeholder="seuemail@exemplo.com"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  className={inputClass}
                 />
               </div>
             </div>
           </section>
 
           {/* Endereço */}
-          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
-            <h2 className="text-base font-bold text-slate-950">2. Endereço de Entrega</h2>
+          <section className="rounded-3xl border border-[#ead6ca] bg-white p-6 shadow-2xs">
+            <h2 className="font-serif-brand text-lg font-bold text-[#3b2117]">
+              2. Endereço de Entrega
+            </h2>
 
             <div className="mt-5 grid gap-4 sm:grid-cols-6">
               <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">CEP *</label>
+                <label className="block text-xs font-bold text-[#6e4b3c] mb-1.5">CEP *</label>
                 <div className="relative">
                   <input
                     type="text"
@@ -522,16 +531,16 @@ export function CheckoutClient({
                     value={customer.cep}
                     onChange={(e) => updateField("cep", formatarCEP(e.target.value))}
                     placeholder="50010-000"
-                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
+                    className={inputClass}
                   />
                   {cepLoading && (
-                    <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-emerald-600" />
+                    <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-[#b57e48]" />
                   )}
                 </div>
               </div>
 
               <div className="sm:col-span-4">
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                <label className="block text-xs font-bold text-[#6e4b3c] mb-1.5">
                   Rua / Avenida *
                 </label>
                 <input
@@ -540,24 +549,24 @@ export function CheckoutClient({
                   value={customer.rua}
                   onChange={(e) => updateField("rua", e.target.value)}
                   placeholder="Nome da rua"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  className={inputClass}
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">Número *</label>
+                <label className="block text-xs font-bold text-[#6e4b3c] mb-1.5">Número *</label>
                 <input
                   type="text"
                   required
                   value={customer.numero}
                   onChange={(e) => updateField("numero", e.target.value)}
                   placeholder="123"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  className={inputClass}
                 />
               </div>
 
               <div className="sm:col-span-4">
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                <label className="block text-xs font-bold text-[#6e4b3c] mb-1.5">
                   Complemento (opcional)
                 </label>
                 <input
@@ -565,36 +574,36 @@ export function CheckoutClient({
                   value={customer.complemento || ""}
                   onChange={(e) => updateField("complemento", e.target.value)}
                   placeholder="Apto, bloco, ponto de referência"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  className={inputClass}
                 />
               </div>
 
               <div className="sm:col-span-2">
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">Bairro *</label>
+                <label className="block text-xs font-bold text-[#6e4b3c] mb-1.5">Bairro *</label>
                 <input
                   type="text"
                   required
                   value={customer.bairro}
                   onChange={(e) => updateField("bairro", e.target.value)}
                   placeholder="Bairro"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  className={inputClass}
                 />
               </div>
 
               <div className="sm:col-span-3">
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">Cidade *</label>
+                <label className="block text-xs font-bold text-[#6e4b3c] mb-1.5">Cidade *</label>
                 <input
                   type="text"
                   required
                   value={customer.cidade}
                   onChange={(e) => updateField("cidade", e.target.value)}
                   placeholder="Cidade"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  className={inputClass}
                 />
               </div>
 
               <div className="sm:col-span-1">
-                <label className="block text-xs font-bold text-slate-700 mb-1.5">UF *</label>
+                <label className="block text-xs font-bold text-[#6e4b3c] mb-1.5">UF *</label>
                 <input
                   type="text"
                   required
@@ -602,31 +611,31 @@ export function CheckoutClient({
                   value={customer.estado}
                   onChange={(e) => updateField("estado", e.target.value.toUpperCase())}
                   placeholder="PE"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm uppercase focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  className={`${inputClass} uppercase`}
                 />
               </div>
             </div>
           </section>
 
-          {/* Modalidade de Frete CJ */}
-          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
+          {/* Modalidade de Frete */}
+          <section className="rounded-3xl border border-[#ead6ca] bg-white p-6 shadow-2xs">
             <div className="flex items-center justify-between">
-              <h2 className="flex items-center gap-2 text-base font-bold text-slate-950">
-                <Truck className="h-5 w-5 text-emerald-600" />
-                3. Envio Internacional CJ Brasil
+              <h2 className="font-serif-brand flex items-center gap-2 text-lg font-bold text-[#3b2117]">
+                <Truck className="h-5 w-5 text-[#b57e48]" />
+                3. Opções de Entrega
               </h2>
               {freightLoading && (
-                <span className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                <span className="inline-flex items-center gap-1.5 text-xs text-[#7d5847]">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-[#b57e48]" />
                   Cotando frete...
                 </span>
               )}
             </div>
 
             {freightOptions.length === 0 ? (
-              <p className="mt-3 rounded-xl bg-slate-50 px-4 py-3 text-xs text-slate-600">
-                Digite seu CEP acima para cotar automaticamente as opções de entrega da CJ
-                Dropshipping para sua região.
+              <p className="mt-3 rounded-xl bg-[#fdf8f5] border border-[#f2e2d8] px-4 py-3 text-xs text-[#6e4b3c]">
+                Digite seu CEP acima para cotar automaticamente as opções de entrega para sua
+                região.
               </p>
             ) : (
               <div className="mt-4 space-y-2.5">
@@ -637,8 +646,8 @@ export function CheckoutClient({
                       key={opt.id}
                       className={`flex cursor-pointer items-center justify-between rounded-2xl border p-4 transition ${
                         active
-                          ? "border-emerald-600 bg-emerald-50/50"
-                          : "border-slate-200 bg-white hover:border-slate-300"
+                          ? "border-[#b57e48] bg-[#faf0ea]"
+                          : "border-[#ead6ca] bg-white hover:border-[#d4a36e]"
                       }`}
                     >
                       <div className="flex items-center gap-3">
@@ -647,18 +656,18 @@ export function CheckoutClient({
                           name="freight"
                           checked={active}
                           onChange={() => setSelectedFreight(opt)}
-                          className="h-4 w-4 accent-emerald-600"
+                          className="h-4 w-4 accent-[#986432]"
                         />
                         <div>
-                          <p className="text-sm font-bold text-slate-900">{opt.nome}</p>
-                          <p className="text-xs text-slate-500">
+                          <p className="text-sm font-bold text-[#3b2117]">{opt.nome}</p>
+                          <p className="text-xs text-[#7d5847]">
                             Prazo estimado: {opt.prazoDias} • Rastreio completo
                           </p>
                         </div>
                       </div>
                       <span
                         className={`text-sm font-extrabold ${
-                          opt.gratis ? "text-emerald-700" : "text-slate-900"
+                          opt.gratis ? "text-[#986432]" : "text-[#3b2117]"
                         }`}
                       >
                         {opt.gratis ? "GRÁTIS" : formatarBRL(opt.valorBrl)}
@@ -671,9 +680,9 @@ export function CheckoutClient({
           </section>
 
           {/* Forma de Pagamento */}
-          <section className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
-            <h2 className="flex items-center gap-2 text-base font-bold text-slate-950">
-              <CreditCard className="h-5 w-5 text-emerald-600" />
+          <section className="rounded-3xl border border-[#ead6ca] bg-white p-6 shadow-2xs">
+            <h2 className="font-serif-brand flex items-center gap-2 text-lg font-bold text-[#3b2117]">
+              <CreditCard className="h-5 w-5 text-[#b57e48]" />
               4. Forma de Pagamento
             </h2>
 
@@ -681,8 +690,8 @@ export function CheckoutClient({
               <label
                 className={`cursor-pointer rounded-2xl border p-4 transition ${
                   paymentMethod === "pix"
-                    ? "border-emerald-600 bg-emerald-50/60"
-                    : "border-slate-200 bg-white hover:border-slate-300"
+                    ? "border-[#b57e48] bg-[#faf0ea]"
+                    : "border-[#ead6ca] bg-white hover:border-[#d4a36e]"
                 }`}
               >
                 <div className="flex items-start gap-3">
@@ -691,15 +700,19 @@ export function CheckoutClient({
                     name="paymentMethod"
                     checked={paymentMethod === "pix"}
                     onChange={() => setPaymentMethod("pix")}
-                    className="mt-1 h-4 w-4 accent-emerald-600"
+                    className="mt-1 h-4 w-4 accent-[#986432]"
                   />
                   <div>
                     <div className="flex items-center gap-2">
-                      <QrCode className="h-4 w-4 text-emerald-700" />
-                      <span className="text-sm font-bold text-slate-950">Pix Instantâneo</span>
+                      <QrCode className="h-4 w-4 text-[#986432]" />
+                      <span className="text-sm font-bold text-[#3b2117]">Pix Instantâneo</span>
                     </div>
-                    <p className="mt-1 text-xs text-slate-600">
-                      QR Code gerado na hora{paymentOptions.pixDiscountPercent > 0 ? ` com ${paymentOptions.pixDiscountPercent}% de desconto` : ""}. Confirmação rápida via WhatsApp.
+                    <p className="mt-1 text-xs text-[#6e4b3c]">
+                      QR Code gerado na hora
+                      {paymentOptions.pixDiscountPercent > 0
+                        ? ` com ${paymentOptions.pixDiscountPercent}% de desconto`
+                        : ""}
+                      . Confirmação rápida via WhatsApp.
                     </p>
                   </div>
                 </div>
@@ -709,8 +722,8 @@ export function CheckoutClient({
                 <label
                   className={`cursor-pointer rounded-2xl border p-4 transition ${
                     paymentMethod === "credit_card"
-                      ? "border-sky-600 bg-sky-50/60"
-                      : "border-slate-200 bg-white hover:border-slate-300"
+                      ? "border-sky-600 bg-sky-50/70"
+                      : "border-[#ead6ca] bg-white hover:border-[#d4a36e]"
                   }`}
                 >
                   <div className="flex items-start gap-3">
@@ -724,11 +737,11 @@ export function CheckoutClient({
                     <div>
                       <div className="flex items-center gap-2">
                         <CreditCard className="h-4 w-4 text-sky-700" />
-                        <span className="text-sm font-bold text-slate-950">
+                        <span className="text-sm font-bold text-[#3b2117]">
                           Cartão de Crédito
                         </span>
                       </div>
-                      <p className="mt-1 text-xs text-slate-600">
+                      <p className="mt-1 text-xs text-[#6e4b3c]">
                         Em até <strong>{paymentOptions.maxInstallments}x</strong> com segurança pelo{" "}
                         <strong>Mercado Pago</strong>.
                       </p>
@@ -748,23 +761,25 @@ export function CheckoutClient({
 
         {/* Resumo do Pedido */}
         <aside className="lg:col-span-5">
-          <div className="sticky top-28 rounded-3xl border border-slate-200 bg-white p-6 shadow-xs">
-            <h2 className="text-base font-bold text-slate-950">Resumo do Pedido</h2>
+          <div className="sticky top-28 rounded-3xl border border-[#ead6ca] bg-white p-6 shadow-2xs">
+            <h2 className="font-serif-brand text-lg font-bold text-[#3b2117]">
+              Resumo do Pedido
+            </h2>
 
-            <ul className="mt-4 divide-y divide-slate-100">
+            <ul className="mt-4 divide-y divide-[#f2e2d8]">
               {items.map((item) => (
                 <li key={item.vid} className="flex gap-3 py-3">
                   <img
                     src={item.imagem}
                     alt={item.titulo}
-                    className="h-14 w-14 rounded-lg object-cover bg-slate-100 shrink-0"
+                    className="h-14 w-14 rounded-lg object-cover bg-[#faf0ea] shrink-0"
                   />
                   <div className="flex-1 min-w-0">
-                    <p className="line-clamp-1 text-xs font-bold text-slate-900">{item.titulo}</p>
-                    <p className="text-[11px] text-slate-500">
+                    <p className="line-clamp-1 text-xs font-bold text-[#3b2117]">{item.titulo}</p>
+                    <p className="text-[11px] text-[#7d5847]">
                       {item.varianteNome} • Qtd: {item.quantidade}
                     </p>
-                    <p className="mt-1 text-xs font-extrabold text-slate-900">
+                    <p className="mt-1 text-xs font-extrabold text-[#3b2117]">
                       {formatarBRL(item.precoBrl * item.quantidade)}
                     </p>
                   </div>
@@ -772,35 +787,35 @@ export function CheckoutClient({
               ))}
             </ul>
 
-            <div className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-sm">
-              <div className="flex justify-between text-slate-600">
+            <div className="mt-4 space-y-2 border-t border-[#f2e2d8] pt-4 text-sm">
+              <div className="flex justify-between text-[#6e4b3c]">
                 <span>Subtotal (impostos inclusos)</span>
-                <span className="font-semibold text-slate-900">{formatarBRL(subtotalBrl)}</span>
+                <span className="font-semibold text-[#3b2117]">{formatarBRL(subtotalBrl)}</span>
               </div>
               {descontoPixBrl > 0 && (
-                <div className="flex justify-between text-emerald-700">
+                <div className="flex justify-between text-[#986432]">
                   <span>Desconto Pix ({paymentOptions.pixDiscountPercent}%)</span>
                   <span className="font-bold">- {formatarBRL(descontoPixBrl)}</span>
                 </div>
               )}
-              <div className="flex justify-between text-slate-600">
+              <div className="flex justify-between text-[#6e4b3c]">
                 <span>Frete estimado</span>
                 <span
                   className={`font-semibold ${
-                    freteAtualBrl === 0 ? "text-emerald-700" : "text-slate-900"
+                    freteAtualBrl === 0 ? "text-[#986432]" : "text-[#3b2117]"
                   }`}
                 >
                   {freteAtualBrl === 0 ? "GRÁTIS" : formatarBRL(freteAtualBrl)}
                 </span>
               </div>
-              <div className="flex justify-between border-t border-slate-100 pt-3 text-base font-extrabold text-slate-950">
+              <div className="flex justify-between border-t border-[#f2e2d8] pt-3 text-base font-extrabold text-[#3b2117]">
                 <span>
                   {paymentMethod === "credit_card" ? "Total no Cartão" : "Total no Pix"}
                 </span>
-                <span className="text-xl text-emerald-700">{formatarBRL(totalEstimadoBrl)}</span>
+                <span className="text-xl text-[#986432]">{formatarBRL(totalEstimadoBrl)}</span>
               </div>
               {paymentMethod === "credit_card" && (
-                <p className="text-right text-xs text-slate-500">
+                <p className="text-right text-xs text-[#7d5847]">
                   Parcelamento em até {paymentOptions.maxInstallments}x no Mercado Pago
                 </p>
               )}
@@ -812,7 +827,7 @@ export function CheckoutClient({
               className={`mt-6 flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3.5 text-sm font-bold text-white shadow-sm transition disabled:opacity-60 cursor-pointer ${
                 paymentMethod === "credit_card"
                   ? "bg-sky-600 hover:bg-sky-700"
-                  : "bg-emerald-600 hover:bg-emerald-700"
+                  : "bg-gradient-to-r from-[#b8824b] to-[#986432] hover:brightness-105"
               }`}
             >
               {submitting ? (
@@ -836,11 +851,11 @@ export function CheckoutClient({
               )}
             </button>
 
-            <p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-slate-500">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+            <p className="mt-3 flex items-center justify-center gap-1.5 text-[11px] text-[#7d5847]">
+              <ShieldCheck className="h-3.5 w-3.5 text-[#b57e48]" />
               {paymentMethod === "credit_card"
                 ? "Ambiente criptografado do Mercado Pago • Parcelamento seguro"
-                : "Pagamento direto na sua conta Pix • Sem taxas ocultas"}
+                : "Pagamento direto via Pix • Sem taxas ocultas"}
             </p>
           </div>
         </aside>

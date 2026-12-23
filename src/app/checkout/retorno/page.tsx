@@ -12,7 +12,7 @@ import { criarLinkWhatsApp } from "@/lib/validators";
 export const dynamic = "force-dynamic";
 
 export const metadata = {
-  title: "Retorno do Pagamento | LNStore",
+  title: "Retorno do Pagamento | LNStore • Studio Laura Nascimento",
   description: "Status do seu pagamento via Mercado Pago na LNStore.",
 };
 
@@ -39,11 +39,11 @@ export default async function CheckoutReturnPage({
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-14">
-      <div className="rounded-3xl border border-slate-200 bg-white p-8 sm:p-10 text-center shadow-sm">
+      <div className="rounded-3xl border border-[#ead6ca] bg-white p-8 sm:p-10 text-center shadow-sm">
         <div
           className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl ${
             isApproved
-              ? "bg-emerald-100 text-emerald-700"
+              ? "bg-[#f6e4da] text-[#986432]"
               : isFailure
                 ? "bg-rose-100 text-rose-700"
                 : "bg-amber-100 text-amber-700"
@@ -58,7 +58,7 @@ export default async function CheckoutReturnPage({
           )}
         </div>
 
-        <h1 className="mt-5 text-2xl font-extrabold text-slate-950">
+        <h1 className="font-serif-brand mt-5 text-2xl sm:text-3xl font-bold text-[#3b2117]">
           {isApproved
             ? "Pagamento Aprovado!"
             : isFailure
@@ -67,26 +67,26 @@ export default async function CheckoutReturnPage({
         </h1>
 
         {orderNumber && (
-          <p className="mt-2 inline-block rounded-full bg-slate-100 px-4 py-1 font-mono text-xs font-bold text-slate-800">
+          <p className="mt-2 inline-block rounded-full bg-[#faf0ea] border border-[#ead6ca] px-4 py-1 font-mono text-xs font-bold text-[#3b2117]">
             Pedido {orderNumber}
           </p>
         )}
 
-        <p className="mt-3 text-sm text-slate-600 leading-relaxed">
+        <p className="mt-3 text-sm text-[#6e4b3c] leading-relaxed">
           {isApproved
-            ? "Recebemos a confirmação do seu cartão de crédito pelo Mercado Pago. Agora vamos preparar o despacho internacional com código de rastreio."
+            ? "Recebemos a confirmação do seu cartão de crédito pelo Mercado Pago. Agora vamos preparar o envio do seu pedido com código de rastreio."
             : isFailure
               ? "O pagamento no cartão foi cancelado ou recusado pela operadora. Você pode tentar novamente com outro cartão ou finalizar via Pix instantâneo."
-              : "Seu pagamento está sendo processado pelo Mercado Pago. Assim que for aprovado, iniciaremos o envio internacional."}
+              : "Seu pagamento está sendo processado pelo Mercado Pago. Assim que for aprovado, iniciaremos o envio."}
         </p>
 
         <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:justify-center">
           {orderNumber && !isFailure && (
             <Link
               href={`/rastreio?codigo=${encodeURIComponent(orderNumber)}`}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800"
+              className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#3b2117] px-5 py-3 text-sm font-bold text-[#fdf8f5] hover:bg-[#543022]"
             >
-              <PackageSearch className="h-4 w-4 text-emerald-400" />
+              <PackageSearch className="h-4 w-4 text-[#e7be8a]" />
               Acompanhar Pedido
             </Link>
           )}
@@ -94,7 +94,7 @@ export default async function CheckoutReturnPage({
           {isFailure && (
             <Link
               href="/checkout"
-              className="inline-flex items-center justify-center rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white hover:bg-slate-800"
+              className="inline-flex items-center justify-center rounded-xl bg-[#3b2117] px-5 py-3 text-sm font-bold text-[#fdf8f5] hover:bg-[#543022]"
             >
               Tentar Novamente
             </Link>
@@ -104,7 +104,7 @@ export default async function CheckoutReturnPage({
             href={criarLinkWhatsApp(msgWhats)}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white hover:bg-emerald-700"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-[#b8824b] to-[#986432] px-5 py-3 text-sm font-bold text-white hover:brightness-105"
           >
             <MessageCircle className="h-4 w-4" />
             Falar no WhatsApp
@@ -113,7 +113,7 @@ export default async function CheckoutReturnPage({
 
         <Link
           href="/"
-          className="mt-6 inline-block text-xs font-semibold text-slate-500 hover:text-slate-800"
+          className="mt-6 inline-block text-xs font-semibold text-[#7d5847] hover:text-[#3b2117]"
         >
           Voltar para a Vitrine
         </Link>

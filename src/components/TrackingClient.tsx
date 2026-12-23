@@ -61,40 +61,42 @@ export function TrackingClient({ initialCode = "" }: TrackingClientProps) {
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-10">
-      <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-10 shadow-xs">
-        <div className="flex items-center gap-3">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 text-emerald-400">
+      <div className="rounded-3xl border border-[#ead6ca] bg-white p-6 sm:p-10 shadow-2xs">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[#3b2117] text-[#e7be8a] shadow-xs">
             <PackageSearch className="h-6 w-6" />
           </div>
           <div>
-            <h1 className="text-2xl font-extrabold text-slate-950">Rastrear Pedido</h1>
-            <p className="text-sm text-slate-600">
-              Consulte o andamento em tempo real pela integração CJ Dropshipping / Correios.
+            <h1 className="font-serif-brand text-2xl sm:text-3xl font-bold text-[#3b2117]">
+              Rastrear Pedido
+            </h1>
+            <p className="text-sm text-[#6e4b3c]">
+              Acompanhe o andamento da sua entrega em tempo real com a LNStore.
             </p>
           </div>
         </div>
 
         <form onSubmit={handleSubmit} className="mt-6 flex flex-col sm:flex-row gap-2.5">
           <div className="relative flex-1">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9c7866]" />
             <input
               type="text"
               value={codigo}
               onChange={(e) => setCodigo(e.target.value)}
-              placeholder="Ex.: LN-DEMO-2026 ou código CJPKL..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-10 pr-4 text-sm font-medium text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
+              placeholder="Ex.: LN-DEMO-2026 ou código de rastreio..."
+              className="w-full rounded-xl border border-[#ead6ca] bg-[#fdf8f5] py-3 pl-10 pr-4 text-sm font-medium text-[#3b2117] placeholder:text-[#a58677] focus:border-[#b57e48] focus:bg-white focus:outline-none"
             />
           </div>
           <button
             type="submit"
             disabled={loading}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-6 py-3 text-sm font-bold text-white transition hover:bg-emerald-600 disabled:opacity-60 cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#3b2117] px-6 py-3 text-sm font-bold text-[#fdf8f5] transition hover:bg-[#543022] disabled:opacity-60 cursor-pointer"
           >
             {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Rastrear"}
           </button>
         </form>
 
-        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+        <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-[#7d5847]">
           <span>Quer ver como funciona?</span>
           <button
             type="button"
@@ -102,7 +104,7 @@ export function TrackingClient({ initialCode = "" }: TrackingClientProps) {
               setCodigo("LN-DEMO-2026");
               consultar("LN-DEMO-2026");
             }}
-            className="font-bold text-emerald-700 underline decoration-emerald-300 underline-offset-2 hover:text-emerald-800 cursor-pointer"
+            className="font-bold text-[#986432] underline decoration-[#d4a36e] underline-offset-2 hover:text-[#3b2117] cursor-pointer"
           >
             Testar código de demonstração (LN-DEMO-2026)
           </button>
@@ -118,38 +120,41 @@ export function TrackingClient({ initialCode = "" }: TrackingClientProps) {
         {result && (
           <div className="mt-8 space-y-6">
             {/* Cabeçalho do status */}
-            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-5">
+            <div className="rounded-2xl border border-[#dfbfb0] bg-[#faf0ea] p-5">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-700">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-[#986432]">
                     {result.transportadora} •{" "}
-                    {result.fonte === "cj" ? "Dados ao vivo CJ API" : "Modo Demonstração / Local"}
+                    {result.fonte === "cj" ? "Dados ao vivo" : "Consulta Local"}
                   </span>
-                  <h2 className="mt-1 text-lg font-extrabold text-slate-950">{result.statusAtual}</h2>
+                  <h2 className="font-serif-brand mt-1 text-lg font-bold text-[#3b2117]">
+                    {result.statusAtual}
+                  </h2>
                 </div>
-                <span className="rounded-xl bg-white px-3.5 py-1.5 font-mono text-xs font-bold text-slate-800 border border-emerald-200">
+                <span className="rounded-xl border border-[#dfbfb0] bg-white px-3.5 py-1.5 font-mono text-xs font-bold text-[#3b2117]">
                   {result.codigo}
                 </span>
               </div>
 
-              <div className="mt-4 grid gap-3 sm:grid-cols-3 text-xs text-slate-700">
+              <div className="mt-4 grid gap-3 sm:grid-cols-3 text-xs text-[#6e4b3c]">
                 <div className="flex items-center gap-2">
-                  <MapPin className="h-4 w-4 text-emerald-700 shrink-0" />
+                  <MapPin className="h-4 w-4 text-[#b57e48] shrink-0" />
                   <span>
-                    <strong>Origem:</strong> {result.origem}
+                    <strong className="text-[#3b2117]">Origem:</strong> {result.origem}
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Truck className="h-4 w-4 text-emerald-700 shrink-0" />
+                  <Truck className="h-4 w-4 text-[#b57e48] shrink-0" />
                   <span>
-                    <strong>Destino:</strong> {result.destino}
+                    <strong className="text-[#3b2117]">Destino:</strong> {result.destino}
                   </span>
                 </div>
                 {result.previsaoEntrega && (
                   <div className="flex items-center gap-2">
-                    <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0" />
+                    <CheckCircle2 className="h-4 w-4 text-[#b57e48] shrink-0" />
                     <span>
-                      <strong>Previsão:</strong> {result.previsaoEntrega}
+                      <strong className="text-[#3b2117]">Previsão:</strong>{" "}
+                      {result.previsaoEntrega}
                     </span>
                   </div>
                 )}
@@ -158,19 +163,19 @@ export function TrackingClient({ initialCode = "" }: TrackingClientProps) {
 
             {/* Linha do tempo */}
             <div>
-              <h3 className="text-sm font-bold text-slate-900 mb-4">Histórico de movimentação</h3>
-              <ol className="relative ml-3 border-l-2 border-slate-200 space-y-6">
+              <h3 className="text-sm font-bold text-[#3b2117] mb-4">Histórico de movimentação</h3>
+              <ol className="relative ml-3 border-l-2 border-[#ead6ca] space-y-6">
                 {result.eventos.map((ev, idx) => (
                   <li key={idx} className="ml-6">
                     <span
                       className={`absolute -left-[9px] flex h-4 w-4 items-center justify-center rounded-full ring-4 ring-white ${
-                        idx === 0 ? "bg-emerald-500" : "bg-slate-300"
+                        idx === 0 ? "bg-[#b57e48]" : "bg-[#dfbfb0]"
                       }`}
                     />
-                    <p className="text-xs font-bold text-slate-500">
+                    <p className="text-xs font-bold text-[#8c634f]">
                       {ev.data} • {ev.local}
                     </p>
-                    <p className="mt-1 text-sm font-semibold text-slate-900">{ev.descricao}</p>
+                    <p className="mt-1 text-sm font-semibold text-[#3b2117]">{ev.descricao}</p>
                   </li>
                 ))}
               </ol>

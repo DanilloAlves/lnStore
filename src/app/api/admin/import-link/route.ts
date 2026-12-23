@@ -51,6 +51,18 @@ function guessCategoryFromTitle(title: string): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 
+  if (/(cilios|sobrancelha|lash|eyelash|eyebrow|pinca|henna|curvex|espelho led|maquiagem)/.test(t)) {
+    return "Cílios & Sobrancelhas";
+  }
+  if (/(unha|manicure|pedicure|esmalte|nail|cabine uv|cabine led|polygel|lixa eletrica)/.test(t)) {
+    return "Unhas & Manicure";
+  }
+  if (/(skincare|pele|facial|serum|limpeza de pele|dermaplaning|hidratante|protetor solar|mascara facial|beauty|cosmetic)/.test(t)) {
+    return "Beleza & Skincare";
+  }
+  if (/(spa|ventosa|massagem|massageador|aromaterapia|difusor|oleo essencial|relaxante|escalda pes)/.test(t)) {
+    return "Bem-Estar & Spa";
+  }
   if (/(carro|veicular|automotivo|pneu|painel|volante|car |vehicle)/.test(t)) {
     return "Automotivo";
   }
@@ -69,7 +81,7 @@ function guessCategoryFromTitle(title: string): string {
   if (/(pet|cachorro|gato|racao|pelo|coleira|dog|cat)/.test(t)) {
     return "Pet Shop";
   }
-  if (/(garrafa termica|academia|treino|elastico|fitness|massag|esporte)/.test(t)) {
+  if (/(garrafa termica|academia|treino|elastico|fitness|esporte)/.test(t)) {
     return "Esporte & Bem-Estar";
   }
   return "Casa & Organização";
@@ -398,7 +410,7 @@ export async function POST(req: NextRequest) {
       "";
     const descricao = rawDesc.slice(0, 260);
 
-    const categoria = titulo ? guessCategoryFromTitle(titulo) : "Automotivo";
+    const categoria = titulo ? guessCategoryFromTitle(titulo) : "Beleza & Skincare";
     const faltantes: string[] = [];
     if (!titulo) faltantes.push("título");
     if (!preco) faltantes.push("preço");

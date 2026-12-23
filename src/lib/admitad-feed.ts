@@ -70,6 +70,18 @@ function guessCategory(title: string, rawCategory: string, fallback: string): st
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 
+  if (/(cilios|sobrancelha|lash|eyelash|eyebrow|pinca|henna|curvex|espelho led|maquiagem)/.test(combined)) {
+    return "Cílios & Sobrancelhas";
+  }
+  if (/(unha|manicure|pedicure|esmalte|nail|cabine uv|cabine led|polygel|lixa eletrica)/.test(combined)) {
+    return "Unhas & Manicure";
+  }
+  if (/(skincare|pele|facial|serum|limpeza de pele|dermaplaning|hidratante|protetor solar|mascara facial|beauty|cosmetic)/.test(combined)) {
+    return "Beleza & Skincare";
+  }
+  if (/(spa|ventosa|massagem|massageador|aromaterapia|difusor|oleo essencial|relaxante|escalda pes)/.test(combined)) {
+    return "Bem-Estar & Spa";
+  }
   if (/(carro|veicular|automotivo|pneu|car |vehicle|auto )/.test(combined)) {
     return "Automotivo";
   }
@@ -94,7 +106,7 @@ function guessCategory(title: string, rawCategory: string, fallback: string): st
   if (/(organizador|storage|organizer|home|casa|garden|decor)/.test(combined)) {
     return "Casa & Organização";
   }
-  return fallback || "Ofertas Admitad";
+  return fallback || "Beleza & Skincare";
 }
 
 function estimateBrl(
