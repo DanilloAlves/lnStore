@@ -18,6 +18,8 @@ export interface CuratedProductOverride {
   descricaoPt?: string;
 }
 
+export type PriceSyncStatus = "ok" | "atualizado" | "bloqueado" | "erro";
+
 export interface CustomSupplierProduct {
   id: string;
   fonte: "shopee" | "aliexpress" | "admitad" | "banggood" | "1688";
@@ -33,6 +35,10 @@ export interface CustomSupplierProduct {
   prazoEntrega: string;
   modoAfiliado?: boolean;
   ativo: boolean;
+  precoAnterior?: number;
+  ultimaVerificacaoPreco?: string;
+  ultimoStatusPreco?: PriceSyncStatus;
+  ultimoErroPreco?: string;
 }
 
 export interface ManagerSettings {
@@ -67,6 +73,8 @@ export interface ManagerSettings {
   icmsRatePercent: number;
   freeShippingThresholdBrl: number;
   cjOrderPayType: 2 | 3;
+  autoPriceSyncEnabled?: boolean;
+  lastPriceSyncAt?: string;
   updatedAt: string;
 }
 
@@ -212,6 +220,7 @@ export function getDefaultSettings(): ManagerSettings {
     icmsRatePercent: Math.round(cfg.icmsRate * 100),
     freeShippingThresholdBrl: PUBLIC_CONFIG.freeShippingThresholdBrl,
     cjOrderPayType: cfg.cjOrderPayType === 2 ? 2 : 3,
+    autoPriceSyncEnabled: true,
     updatedAt: new Date().toISOString(),
   };
 }
@@ -336,6 +345,25 @@ function sanitizeSettings(
           .slice(0, 40),
         modoAfiliado: Boolean(item.modoAfiliado),
         ativo: item.ativo !== false,
+        precoAnterior:
+          item.precoAnterior !== undefined &&
+          Number.isFinite(Number(item.precoAnterior)) &&
+          Number(item.precoAnterior) > 0
+            ? clamp(item.precoAnterior, 0, 0.5, 50000)
+            : undefined,
+        ultimaVerificacaoPreco: item.ultimaVerificacaoPreco
+          ? String(item.ultimaVerificacaoPreco).trim().slice(0, 40)
+          : undefined,
+        ultimoStatusPreco:
+          item.ultimoStatusPreco === "ok" ||
+          item.ultimoStatusPreco === "atualizado" ||
+          item.ultimoStatusPreco === "bloqueado" ||
+          item.ultimoStatusPreco === "erro"
+            ? item.ultimoStatusPreco
+            : undefined,
+        ultimoErroPreco: item.ultimoErroPreco
+          ? String(item.ultimoErroPreco).trim().slice(0, 180)
+          : undefined,
       };
     })
     .filter((item) => item.titulo.length >= 2)
@@ -427,6 +455,14 @@ function sanitizeSettings(
       5000
     ),
     cjOrderPayType: Number(input.cjOrderPayType) === 2 ? 2 : 3,
+    autoPriceSyncEnabled:
+      input.autoPriceSyncEnabled !== undefined
+        ? Boolean(input.autoPriceSyncEnabled)
+        : base.autoPriceSyncEnabled !== false,
+    lastPriceSyncAt:
+      input.lastPriceSyncAt !== undefined
+        ? String(input.lastPriceSyncAt || "").trim().slice(0, 40) || undefined
+        : base.lastPriceSyncAt,
     updatedAt: new Date().toISOString(),
   };
 }

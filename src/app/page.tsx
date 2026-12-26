@@ -1,5 +1,4 @@
 import { StorefrontClient } from "@/components/StorefrontClient";
-import { isAdminAuthenticated } from "@/lib/admin-auth";
 import { getUnifiedCatalog } from "@/lib/catalog";
 import { getServerConfig } from "@/lib/config";
 import {
@@ -11,15 +10,9 @@ export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const cfg = getServerConfig();
-  const [runtime, isAdmin] = await Promise.all([
-    getEffectiveStoreRuntime(),
-    isAdminAuthenticated(),
-  ]);
+  const runtime = await getEffectiveStoreRuntime();
   const catalog = await getUnifiedCatalog({ runtime, page: 1, size: 24 });
   const paymentOptions = getPublicPaymentOptions(runtime);
-  const editableProductIds = isAdmin
-    ? runtime.settings.customSupplierProducts.map((p) => p.id)
-    : [];
 
   return (
     <StorefrontClient
@@ -29,8 +22,6 @@ export default async function HomePage() {
       initialCjConfigurada={cfg.cjConfigured}
       initialAviso={catalog.aviso}
       paymentOptions={paymentOptions}
-      isAdmin={isAdmin}
-      editableProductIds={editableProductIds}
     />
   );
 }

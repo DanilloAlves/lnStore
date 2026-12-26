@@ -192,6 +192,69 @@ export function AdminDashboardClient({
   const [editImageProcessing, setEditImageProcessing] = useState(false);
   const [pendingEditId, setPendingEditId] = useState<string | null>(null);
 
+  // Sincronização automática e manual de preços
+  const [syncingPrices, setSyncingPrices] = useState(false);
+  const [syncingProductId, setSyncingProductId] = useState<string | null>(null);
+  const [priceSyncError, setPriceSyncError] = useState("");
+  const [priceSyncReport, setPriceSyncReport] = useState<{
+    totalVerificados: number;
+    atualizados: number;
+    semAlteracao: number;
+    bloqueados: number;
+    semLink: number;
+    alterados: Array<{
+      id: string;
+      titulo: string;
+      custoMoeda: string;
+      precoAnterior: number;
+      precoNovo: number;
+    }>;
+  } | null>(null);
+  const [matchedExistingProductId, setMatchedExistingProductId] = useState<string | null>(
+    null
+  );
+
+  const findMatchingExistingProduct = (
+    url: string,
+    title: string,
+    products: CustomSupplierProduct[]
+  ): CustomSupplierProduct | null => {
+    const cleanUrl = (url || "").trim().toLowerCase();
+    const cleanTitle = (title || "").trim().toLowerCase();
+
+    const extractCanonicalKey = (u: string): string | null => {
+      const shp = u.match(/-i\.(\d+\.\d+)/i) || u.match(/\/product\/(\d+\/\d+)/i);
+      if (shp?.[1]) return `shp:${shp[1].replace("/", ".")}`;
+      const ali = u.match(/\/item\/(\d+)\.html/i);
+      if (ali?.[1]) return `ali:${ali[1]}`;
+      const bg = u.match(/-p-(\d+)\.html/i);
+      if (bg?.[1]) return `bg:${bg[1]}`;
+      const o1688 = u.match(/\/offer\/(\d+)\.html/i);
+      if (o1688?.[1]) return `1688:${o1688[1]}`;
+      try {
+        const parsed = new URL(u);
+        return `${parsed.hostname}${parsed.pathname}`.replace(/\/+$/, "");
+      } catch {
+        return null;
+      }
+    };
+
+    const targetKey = cleanUrl ? extractCanonicalKey(cleanUrl) : null;
+
+    for (const prod of products) {
+      const prodUrl = (prod.fornecedorUrl || "").trim().toLowerCase();
+      if (cleanUrl && prodUrl) {
+        if (cleanUrl === prodUrl) return prod;
+        const prodKey = extractCanonicalKey(prodUrl);
+        if (targetKey && prodKey && targetKey === prodKey) return prod;
+      }
+      if (cleanTitle.length >= 8 && prod.titulo.trim().toLowerCase() === cleanTitle) {
+        return prod;
+      }
+    }
+    return null;
+  };
+
   const loadSettings = async (refreshRate = false) => {
     if (refreshRate) setRefreshingRate(true);
     else setLoading(true);
@@ -297,11 +360,20 @@ export function AdminDashboardClient({
         !lowerUrl.includes("s.shopee.com.br") &&
         !lowerUrl.includes("shope.ee");
 
+      const existingMatch = findMatchingExistingProduct(
+        capturedUrl,
+        parsed.t || "",
+        form.customSupplierProducts
+      );
+      setMatchedExistingProductId(existingMatch ? existingMatch.id : null);
+
       setQuickImportErr("");
       setQuickImportMsg(
-        isRawShopeeLink
-          ? "Produto capturado 100% automático da sua tela (foto, preço e descrição)! Se quiser comissão de afiliado, substitua o link abaixo pelo seu link curto s.shopee.com.br/... e clique em Publicar Agora."
-          : "Produto capturado 100% automático da sua tela! Confira a prévia abaixo e clique em Publicar Agora na Vitrine."
+        existingMatch
+          ? `Produto já existe na sua vitrine ("${existingMatch.titulo}")! Clique em "Atualizar Preço deste Anúncio" abaixo para atualizar o valor sem duplicar e mantendo seu link de afiliado.`
+          : isRawShopeeLink
+            ? "Produto capturado 100% automático da sua tela (foto, preço e descrição)! Se quiser comissão de afiliado, substitua o link abaixo pelo seu link curto s.shopee.com.br/... e clique em Publicar Agora."
+            : "Produto capturado 100% automático da sua tela! Confira a prévia abaixo e clique em Publicar Agora na Vitrine."
       );
 
       setTimeout(() => {
@@ -574,6 +646,7 @@ export function AdminDashboardClient({
     setQuickImportUrl("");
     setQuickImportMsg("");
     setQuickImportErr("");
+    setMatchedExistingProductId(null);
     setErrorMessage("");
 
     // Salva automaticamente ao clicar em + Adicionar para publicar imediatamente na vitrine
@@ -720,6 +793,15 @@ export function AdminDashboardClient({
         if (d.descricao) setNewSupplierDesc(d.descricao);
         setNewSupplierUrl(d.linkOriginal || raw);
         setNewSupplierAffiliate(Boolean(d.modoAfiliadoSugerido));
+
+        if (form) {
+          const match = findMatchingExistingProduct(
+            d.linkResolvido || d.linkOriginal || raw,
+            d.titulo || "",
+            form.customSupplierProducts
+          );
+          setMatchedExistingProductId(match ? match.id : null);
+        }
       }
       setQuickImportMsg(json.aviso || "Dados preenchidos automaticamente!");
     } catch {
@@ -832,6 +914,164 @@ export function AdminDashboardClient({
     };
     setForm(updatedForm);
     void saveSettingsPayload(updatedForm, "Produto removido da vitrine!");
+  };
+
+  const handleUpdateMatchedProduct = () => {
+    if (!form || !matchedExistingProductId) return;
+    const existing = form.customSupplierProducts.find(
+      (p) => p.id === matchedExistingProductId
+    );
+    if (!existing) {
+      setMatchedExistingProductId(null);
+      return;
+    }
+
+    const novoCusto = Number(newSupplierCost.replace(",", "."));
+    if (!Number.isFinite(novoCusto) || novoCusto <= 0) {
+      setErrorMessage("Informe um preço válido para atualizar o anúncio.");
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const keepAffiliateLink =
+      existing.fornecedorUrl &&
+      /s\.shopee\.com\.br|shope\.ee|s\.click\.aliexpress/i.test(
+        existing.fornecedorUrl
+      ) &&
+      !/s\.shopee\.com\.br|shope\.ee|s\.click\.aliexpress/i.test(
+        newSupplierUrl.trim()
+      );
+
+    const updatedItem: CustomSupplierProduct = {
+      ...existing,
+      precoAnterior:
+        Math.abs(novoCusto - existing.custoOriginal) >= 0.01
+          ? existing.custoOriginal
+          : existing.precoAnterior,
+      custoOriginal: novoCusto,
+      custoMoeda: newSupplierCurrency,
+      imagem: newSupplierImage.trim() || existing.imagem,
+      fornecedorUrl: keepAffiliateLink
+        ? existing.fornecedorUrl
+        : newSupplierUrl.trim() || existing.fornecedorUrl,
+      ultimaVerificacaoPreco: nowIso,
+      ultimoStatusPreco:
+        Math.abs(novoCusto - existing.custoOriginal) >= 0.01 ? "atualizado" : "ok",
+      ultimoErroPreco: undefined,
+    };
+
+    const updatedForm: ManagerSettings = {
+      ...form,
+      customSupplierProducts: form.customSupplierProducts.map((p) =>
+        p.id === existing.id ? updatedItem : p
+      ),
+    };
+
+    setForm(updatedForm);
+    setMatchedExistingProductId(null);
+    setNewSupplierTitle("");
+    setNewSupplierImage("");
+    setNewSupplierUrl("");
+    setNewSupplierDesc("");
+    setQuickImportUrl("");
+    setQuickImportMsg("");
+    setQuickImportErr("");
+
+    void saveSettingsPayload(
+      updatedForm,
+      `Preço de "${existing.titulo}" atualizado (${existing.custoOriginal.toFixed(2)} → ${novoCusto.toFixed(2)})!`
+    );
+  };
+
+  const handleSyncPrices = async (productId?: string) => {
+    setPriceSyncError("");
+    if (productId) {
+      setSyncingProductId(productId);
+    } else {
+      setSyncingPrices(true);
+      setPriceSyncReport(null);
+    }
+
+    try {
+      const resp = await fetch("/api/admin/sync-prices", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          productId: productId || undefined,
+          onlyActive: !productId,
+        }),
+      });
+      const json = await resp.json();
+      if (!resp.ok) {
+        setPriceSyncError(json.error || "Não foi possível sincronizar os preços.");
+        return;
+      }
+
+      if (json.settings) {
+        setForm(json.settings);
+      }
+
+      const resultados = Array.isArray(json.resultados) ? json.resultados : [];
+      if (productId) {
+        const single = resultados[0];
+        if (single?.status === "atualizado") {
+          setSaveMessage(
+            `Preço de "${single.titulo}" atualizado (${Number(single.precoAnterior).toFixed(2)} → ${Number(single.precoNovo).toFixed(2)})!`
+          );
+          setTimeout(() => setSaveMessage(""), 6000);
+        } else if (single?.status === "ok") {
+          setSaveMessage(`Preço de "${single.titulo}" conferido — continua igual na loja.`);
+          setTimeout(() => setSaveMessage(""), 5000);
+        } else if (single?.mensagem) {
+          setPriceSyncError(`${single.titulo}: ${single.mensagem}`);
+        }
+      } else {
+        setPriceSyncReport({
+          totalVerificados: Number(json.totalVerificados || 0),
+          atualizados: Number(json.atualizados || 0),
+          semAlteracao: Number(json.semAlteracao || 0),
+          bloqueados: Number(json.bloqueados || 0),
+          semLink: Number(json.semLink || 0),
+          alterados: resultados
+            .filter((r: { status?: string }) => r.status === "atualizado")
+            .map(
+              (r: {
+                id: string;
+                titulo: string;
+                custoMoeda: string;
+                precoAnterior: number;
+                precoNovo: number;
+              }) => ({
+                id: r.id,
+                titulo: r.titulo,
+                custoMoeda: r.custoMoeda,
+                precoAnterior: r.precoAnterior,
+                precoNovo: r.precoNovo,
+              })
+            ),
+        });
+      }
+    } catch {
+      setPriceSyncError("Erro de conexão ao consultar preços nas lojas.");
+    } finally {
+      setSyncingPrices(false);
+      setSyncingProductId(null);
+    }
+  };
+
+  const toggleAutoPriceSync = (enabled: boolean) => {
+    if (!form) return;
+    const updatedForm: ManagerSettings = {
+      ...form,
+      autoPriceSyncEnabled: enabled,
+    };
+    setForm(updatedForm);
+    void saveSettingsPayload(
+      updatedForm,
+      enabled
+        ? "Atualização automática diária de preços ativada (todo dia às 07h)!"
+        : "Atualização automática diária de preços desativada."
+    );
   };
 
   const handleAdmitadImport = async (rawFileContent?: string) => {
@@ -2616,17 +2856,33 @@ export function AdminDashboardClient({
               {quickImportErr && (
                 <p className="mt-2 text-xs font-semibold text-rose-700">{quickImportErr}</p>
               )}
-              {(newSupplierImage || newSupplierTitle) && (
-                <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-white p-3 border border-emerald-200 shadow-2xs">
-                  <div className="flex items-center gap-3 min-w-0">
-                    {newSupplierImage && (
-                      <img
-                        src={newSupplierImage}
-                        alt="Prévia do produto"
-                        className="h-16 w-16 rounded-lg object-cover bg-slate-100 shrink-0 border border-slate-200"
-                      />
-                    )}
-                    <div className="min-w-0 text-xs">
+              {(newSupplierImage || newSupplierTitle) && (() => {
+                const matchedProd = matchedExistingProductId
+                  ? form.customSupplierProducts.find(
+                      (p) => p.id === matchedExistingProductId
+                    )
+                  : null;
+                return (
+                  <div className="mt-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl bg-white p-3 border border-emerald-200 shadow-2xs">
+                    <div className="flex items-center gap-3 min-w-0">
+                      {newSupplierImage && (
+                        <img
+                          src={newSupplierImage}
+                          alt="Prévia do produto"
+                          className="h-16 w-16 rounded-lg object-contain bg-white shrink-0 border border-slate-200 p-0.5"
+                        />
+                      )}
+                      <div className="min-w-0 text-xs">
+                        {matchedProd && (
+                          <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-sky-100 px-2 py-0.5 text-[10px] font-bold text-sky-800">
+                            Já publicado • Atual:{" "}
+                            {matchedProd.custoMoeda === "BRL"
+                              ? `R$ ${matchedProd.custoOriginal.toFixed(2)}`
+                              : matchedProd.custoMoeda === "CNY"
+                                ? `¥ ${matchedProd.custoOriginal.toFixed(2)}`
+                                : `US$ ${matchedProd.custoOriginal.toFixed(2)}`}
+                          </span>
+                        )}
                       <p className="font-bold text-slate-900 truncate">
                         {newSupplierTitle || "Prévia do produto"}
                       </p>
@@ -2638,16 +2894,33 @@ export function AdminDashboardClient({
                       </p>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={handleAddCustomSupplierProduct}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-emerald-700 cursor-pointer shrink-0"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Publicar na Vitrine Agora
-                  </button>
-                </div>
-              )}
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {matchedProd && (
+                        <button
+                          type="button"
+                          onClick={handleUpdateMatchedProduct}
+                          className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-sky-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-xs transition hover:bg-sky-700 cursor-pointer"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          Atualizar Preço deste Anúncio
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={handleAddCustomSupplierProduct}
+                        className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-extrabold shadow-xs transition cursor-pointer ${
+                          matchedProd
+                            ? "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                            : "bg-emerald-600 text-white hover:bg-emerald-700"
+                        }`}
+                      >
+                        <Plus className="h-4 w-4" />
+                        {matchedProd ? "Publicar como Novo" : "Publicar na Vitrine Agora"}
+                      </button>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
@@ -2823,31 +3096,159 @@ export function AdminDashboardClient({
 
             {form.customSupplierProducts.length > 0 && (
               <div ref={publishedListRef} className="mt-5 space-y-3 border-t border-slate-100 pt-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                    Seus Produtos Publicados na Vitrine ({filteredPublishedProducts.length}
-                    {filteredPublishedProducts.length !== form.customSupplierProducts.length
-                      ? ` de ${form.customSupplierProducts.length}`
-                      : ""}
-                    )
-                  </h4>
-                  {(publishedCategoryFilter !== "Todas" ||
-                    publishedSearch.trim() !== "" ||
-                    publishedStatusFilter !== "todos") && (
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div>
+                    <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                      Seus Produtos Publicados na Vitrine ({filteredPublishedProducts.length}
+                      {filteredPublishedProducts.length !== form.customSupplierProducts.length
+                        ? ` de ${form.customSupplierProducts.length}`
+                        : ""}
+                      )
+                    </h4>
+                    {form.lastPriceSyncAt && (
+                      <p className="mt-0.5 text-[11px] text-slate-500">
+                        Última verificação de preços:{" "}
+                        <strong>
+                          {new Date(form.lastPriceSyncAt).toLocaleString("pt-BR")}
+                        </strong>
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 cursor-pointer"
+                      title="Quando ativado, a Vercel verifica automaticamente os preços dos anúncios ativos todo dia às 07h"
+                    >
+                      <input
+                        type="checkbox"
+                        checked={form.autoPriceSyncEnabled !== false}
+                        onChange={(e) => toggleAutoPriceSync(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-emerald-600"
+                      />
+                      Auto diário (07h)
+                    </label>
+
                     <button
                       type="button"
-                      onClick={() => {
-                        setPublishedCategoryFilter("Todas");
-                        setPublishedSearch("");
-                        setPublishedStatusFilter("todos");
-                      }}
-                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                      onClick={() => handleSyncPrices()}
+                      disabled={syncingPrices}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3.5 py-1.5 text-xs font-bold text-white shadow-2xs transition hover:bg-sky-700 disabled:opacity-60 cursor-pointer"
                     >
-                      <X className="h-3 w-3" />
-                      Limpar filtros
+                      <RefreshCw
+                        className={`h-3.5 w-3.5 ${syncingPrices ? "animate-spin" : ""}`}
+                      />
+                      {syncingPrices
+                        ? "Verificando preços nas lojas..."
+                        : "Sincronizar Preços Agora"}
                     </button>
-                  )}
+
+                    {(publishedCategoryFilter !== "Todas" ||
+                      publishedSearch.trim() !== "" ||
+                      publishedStatusFilter !== "todos") && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPublishedCategoryFilter("Todas");
+                          setPublishedSearch("");
+                          setPublishedStatusFilter("todos");
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                      >
+                        <X className="h-3 w-3" />
+                        Limpar filtros
+                      </button>
+                    )}
+                  </div>
                 </div>
+
+                {/* Relatório de sincronização de preços */}
+                {priceSyncError && (
+                  <div className="flex items-start justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900">
+                    <span>{priceSyncError}</span>
+                    <button
+                      type="button"
+                      onClick={() => setPriceSyncError("")}
+                      className="text-amber-600 hover:text-amber-900 cursor-pointer"
+                      aria-label="Fechar aviso"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
+
+                {priceSyncReport && (
+                  <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 text-xs space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2 font-bold text-slate-900">
+                        <span>
+                          Verificação concluída ({priceSyncReport.totalVerificados}{" "}
+                          {priceSyncReport.totalVerificados === 1 ? "item" : "itens"}):
+                        </span>
+                        <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] text-emerald-800">
+                          {priceSyncReport.atualizados} atualizado(s)
+                        </span>
+                        <span className="rounded-full bg-slate-200 px-2.5 py-0.5 text-[11px] text-slate-700">
+                          {priceSyncReport.semAlteracao} sem alteração
+                        </span>
+                        {priceSyncReport.bloqueados > 0 && (
+                          <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] text-amber-800">
+                            {priceSyncReport.bloqueados} bloqueado(s) pela loja
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setPriceSyncReport(null)}
+                        className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                        aria-label="Fechar relatório de preços"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+
+                    {priceSyncReport.alterados.length > 0 && (
+                      <ul className="space-y-1 rounded-xl bg-white/90 p-2.5 border border-emerald-200">
+                        {priceSyncReport.alterados.map((chg) => {
+                          const sym =
+                            chg.custoMoeda === "BRL"
+                              ? "R$"
+                              : chg.custoMoeda === "CNY"
+                                ? "¥"
+                                : "US$";
+                          return (
+                            <li
+                              key={chg.id}
+                              className="flex flex-wrap items-center justify-between gap-2 text-[11px]"
+                            >
+                              <span className="font-semibold text-slate-800 truncate">
+                                {chg.titulo}
+                              </span>
+                              <span className="font-bold text-emerald-700 shrink-0">
+                                {sym} {chg.precoAnterior.toFixed(2)} → {sym}{" "}
+                                {chg.precoNovo.toFixed(2)}
+                              </span>
+                            </li>
+                          );
+                        })}
+                      </ul>
+                    )}
+
+                    {priceSyncReport.bloqueados > 0 && (
+                      <p className="text-[11px] text-slate-600 leading-relaxed">
+                        <strong>Dica para itens bloqueados:</strong> lojas como a Shopee bloqueiam
+                        leituras automáticas de servidor quando a Open API não está configurada.
+                        Você pode atualizar em <strong>1 clique</strong> abrindo o produto no
+                        fornecedor e clicando no favorito <strong>Enviar p/ LNStore</strong> (ele
+                        reconhece o anúncio e atualiza só o preço, mantendo seu link de afiliado) ou
+                        cadastrar as chaves gratuitas{" "}
+                        <code className="font-mono">SHOPEE_APP_ID</code> /{" "}
+                        <code className="font-mono">SHOPEE_APP_SECRET</code> na Vercel para
+                        sincronização 100% automática.
+                      </p>
+                    )}
+                  </div>
+                )}
 
                 {/* Barra de filtros por categoria, busca e status */}
                 <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3 space-y-2.5">
@@ -2997,6 +3398,32 @@ export function AdminDashboardClient({
                               Pausado
                             </span>
                           )}
+                          {item.ultimoStatusPreco === "atualizado" && item.precoAnterior && (
+                            <span
+                              className="rounded-full bg-emerald-100 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-800"
+                              title={
+                                item.ultimaVerificacaoPreco
+                                  ? `Atualizado em ${new Date(item.ultimaVerificacaoPreco).toLocaleString("pt-BR")}`
+                                  : undefined
+                              }
+                            >
+                              Preço atualizado (era{" "}
+                              {item.custoMoeda === "BRL"
+                                ? `R$ ${item.precoAnterior.toFixed(2)}`
+                                : item.custoMoeda === "CNY"
+                                  ? `¥ ${item.precoAnterior.toFixed(2)}`
+                                  : `US$ ${item.precoAnterior.toFixed(2)}`}
+                              )
+                            </span>
+                          )}
+                          {item.ultimoStatusPreco === "bloqueado" && (
+                            <span
+                              className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-semibold text-amber-800"
+                              title={item.ultimoErroPreco || "A loja bloqueou leitura automática pelo servidor."}
+                            >
+                              Bloqueado pela loja
+                            </span>
+                          )}
                           <span className="font-bold text-slate-900 truncate">{item.titulo}</span>
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-500">
@@ -3051,6 +3478,22 @@ export function AdminDashboardClient({
                       </div>
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
+                      {item.fornecedorUrl && (
+                        <button
+                          type="button"
+                          onClick={() => handleSyncPrices(item.id)}
+                          disabled={syncingProductId === item.id || syncingPrices}
+                          className="rounded-xl border border-sky-200 bg-sky-50 p-2 text-sky-700 transition hover:bg-sky-600 hover:text-white disabled:opacity-50 cursor-pointer"
+                          title="Verificar preço atual na loja"
+                          aria-label={`Verificar preço de ${item.titulo}`}
+                        >
+                          <RefreshCw
+                            className={`h-4 w-4 ${
+                              syncingProductId === item.id ? "animate-spin" : ""
+                            }`}
+                          />
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={() => openEditProductModal(item)}

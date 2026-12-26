@@ -12,7 +12,6 @@ import {
   Instagram,
   MessageCircle,
   PackageCheck,
-  Pencil,
   QrCode,
   RefreshCw,
   Search,
@@ -35,8 +34,6 @@ interface StorefrontClientProps {
   initialCjConfigurada: boolean;
   initialAviso?: string;
   paymentOptions: PublicPaymentOptions;
-  isAdmin?: boolean;
-  editableProductIds?: string[];
 }
 
 const STUDIO_SERVICES = [
@@ -56,8 +53,6 @@ export function StorefrontClient({
   initialProducts,
   initialFontesAtivas = [],
   paymentOptions,
-  isAdmin = false,
-  editableProductIds = [],
 }: StorefrontClientProps) {
   const { addItem } = useCart();
 
@@ -68,11 +63,6 @@ export function StorefrontClient({
     }
     return counts;
   }, [initialProducts]);
-
-  const editableIdSet = useMemo(
-    () => new Set(editableProductIds),
-    [editableProductIds]
-  );
 
   const [products, setProducts] = useState<Product[]>(initialProducts);
   const [categoryCounts, setCategoryCounts] =
@@ -685,16 +675,6 @@ export function StorefrontClient({
                         Ver Detalhes
                       </Link>
                     </div>
-
-                    {isAdmin && editableIdSet.has(product.id) && (
-                      <Link
-                        href={`/admin?edit=${encodeURIComponent(product.id)}`}
-                        className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#d4a36e] bg-[#faf0ea]/70 px-3 py-2 text-xs font-bold text-[#6e4b3c] transition hover:bg-[#3b2117] hover:text-[#fdf8f5]"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Editar anúncio
-                      </Link>
-                    )}
                   </div>
                 </article>
               );

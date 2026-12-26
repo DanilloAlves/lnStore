@@ -12,7 +12,6 @@ import {
   CreditCard,
   ExternalLink,
   MessageCircle,
-  Pencil,
   ShieldCheck,
   ShoppingBag,
   Star,
@@ -31,13 +30,11 @@ import { criarLinkWhatsApp, formatarBRL, formatarCEP, validarCEP } from "@/lib/v
 interface ProductDetailClientProps {
   product: Product;
   paymentOptions: PublicPaymentOptions;
-  canEdit?: boolean;
 }
 
 export function ProductDetailClient({
   product,
   paymentOptions,
-  canEdit = false,
 }: ProductDetailClientProps) {
   const router = useRouter();
   const { addItem } = useCart();
@@ -128,25 +125,13 @@ export function ProductDetailClient({
 
   return (
     <main className="mx-auto max-w-6xl px-4 py-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <Link
-          href="/#vitrine"
-          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6e4b3c] hover:text-[#3b2117]"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          Voltar para a Vitrine
-        </Link>
-
-        {canEdit && (
-          <Link
-            href={`/admin?edit=${encodeURIComponent(product.id)}`}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#d4a36e] bg-[#faf0ea] px-3 py-1.5 text-xs font-bold text-[#3b2117] transition hover:bg-[#3b2117] hover:text-[#fdf8f5]"
-          >
-            <Pencil className="h-3.5 w-3.5" />
-            Editar anúncio
-          </Link>
-        )}
-      </div>
+      <Link
+        href="/#vitrine"
+        className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#6e4b3c] hover:text-[#3b2117]"
+      >
+        <ArrowLeft className="h-4 w-4" />
+        Voltar para a Vitrine
+      </Link>
 
       <div className="mt-6 grid gap-10 lg:grid-cols-12">
         {/* Galeria */}
