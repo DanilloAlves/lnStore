@@ -10,6 +10,8 @@ import {
   Bookmark,
   Calculator,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Cloud,
   Copy,
   CreditCard,
@@ -34,7 +36,9 @@ import {
   Send,
   Settings2,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
+  Store,
   Trash2,
   TrendingUp,
   X,
@@ -214,6 +218,14 @@ export function AdminDashboardClient({
     null
   );
 
+  // Navegação simplificada em abas do painel /admin
+  const [activeTab, setActiveTab] = useState<
+    "vitrine" | "categorias" | "pagamentos" | "integracoes"
+  >("vitrine");
+  const [publishMode, setPublishMode] = useState<"link" | "buscar" | "manual">("link");
+  const [showExtraLinkFields, setShowExtraLinkFields] = useState(false);
+  const [showBookmarkletTools, setShowBookmarkletTools] = useState(false);
+
   const findMatchingExistingProduct = (
     url: string,
     title: string,
@@ -315,7 +327,7 @@ export function AdminDashboardClient({
     if (bookmarkletLinkRef.current) {
       bookmarkletLinkRef.current.setAttribute("href", bookmarkletCode);
     }
-  }, [bookmarkletCode, authenticated, loading]);
+  }, [bookmarkletCode, authenticated, loading, activeTab, publishMode, showBookmarkletTools]);
 
   useEffect(() => {
     if (authenticated) {
@@ -375,6 +387,10 @@ export function AdminDashboardClient({
             ? "Produto capturado 100% automático da sua tela (foto, preço e descrição)! Se quiser comissão de afiliado, substitua o link abaixo pelo seu link curto s.shopee.com.br/... e clique em Publicar Agora."
             : "Produto capturado 100% automático da sua tela! Confira a prévia abaixo e clique em Publicar Agora na Vitrine."
       );
+
+      setActiveTab("vitrine");
+      setPublishMode("link");
+      setShowExtraLinkFields(!parsed.p || !parsed.i || !parsed.t);
 
       setTimeout(() => {
         publishBoxRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -793,6 +809,7 @@ export function AdminDashboardClient({
         if (d.descricao) setNewSupplierDesc(d.descricao);
         setNewSupplierUrl(d.linkOriginal || raw);
         setNewSupplierAffiliate(Boolean(d.modoAfiliadoSugerido));
+        setShowExtraLinkFields(!d.titulo || !d.preco || !d.imagem);
 
         if (form) {
           const match = findMatchingExistingProduct(
@@ -1636,8 +1653,69 @@ export function AdminDashboardClient({
         </div>
       </div>
 
-      <form onSubmit={handleSave} className="mt-6 space-y-6">
-        {/* BLOCO 1: CÂMBIO, MARGEM & SIMULADOR */}
+      {/* Navegação simplificada em abas */}
+      <nav
+        aria-label="Seções do painel do gestor"
+        className="mt-6 flex flex-wrap gap-2 rounded-2xl border border-slate-200 bg-white p-2 shadow-2xs"
+      >
+        {(
+          [
+            {
+              id: "vitrine" as const,
+              label: "Vitrine & Produtos",
+              icon: Store,
+              badge: form.customSupplierProducts.length,
+            },
+            {
+              id: "categorias" as const,
+              label: "Categorias & Filtros",
+              icon: Layers,
+              badge: form.priorityCategories.length,
+            },
+            {
+              id: "pagamentos" as const,
+              label: "Pagamentos & Câmbio",
+              icon: CreditCard,
+            },
+            {
+              id: "integracoes" as const,
+              label: "Fornecedores & Avançado",
+              icon: Globe,
+            },
+          ]
+        ).map((tab) => {
+          const Icon = tab.icon;
+          const active = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              className={`inline-flex flex-1 min-w-[155px] items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition cursor-pointer ${
+                active
+                  ? "bg-slate-900 text-white shadow-xs"
+                  : "text-slate-600 hover:bg-slate-100 hover:text-slate-950"
+              }`}
+            >
+              <Icon className={`h-4 w-4 ${active ? "text-emerald-400" : "text-slate-400"}`} />
+              <span>{tab.label}</span>
+              {tab.badge !== undefined && (
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
+                    active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-600"
+                  }`}
+                >
+                  {tab.badge}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </nav>
+
+      <form onSubmit={handleSave} className="mt-5 space-y-6">
+        {/* BLOCO 1: CÂMBIO, MARGEM & SIMULADOR (Aba Pagamentos & Câmbio) */}
+        {activeTab === "pagamentos" && (
         <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
           <div className="flex items-center gap-2.5">
             <DollarSign className="h-5 w-5 text-emerald-600" />
@@ -1877,8 +1955,10 @@ export function AdminDashboardClient({
             </div>
           </div>
         </section>
+        )}
 
-        {/* BLOCO 2: MODO DE PEDIDO CJ */}
+        {/* BLOCO 2: MODO DE PEDIDO CJ (Aba Fornecedores & Avançado) */}
+        {activeTab === "integracoes" && (
         <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
           <div className="flex items-center gap-2.5">
             <ShieldCheck className="h-5 w-5 text-emerald-600" />
@@ -1949,8 +2029,10 @@ export function AdminDashboardClient({
             </label>
           </div>
         </section>
+        )}
 
-        {/* BLOCO 3: CATEGORIAS PRIORITÁRIAS & FILTRO ANTI-CONTEÚDO ADULTO */}
+        {/* BLOCO 3: CATEGORIAS PRIORITÁRIAS & FILTRO ANTI-CONTEÚDO ADULTO (Aba Categorias) */}
+        {activeTab === "categorias" && (
         <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2.5">
@@ -2173,8 +2255,10 @@ export function AdminDashboardClient({
             )}
           </div>
         </section>
+        )}
 
-        {/* BLOCO 4: CURADORIA DE PRODUTOS CJ */}
+        {/* BLOCO 4: CURADORIA DE PRODUTOS CJ (Aba Fornecedores & Avançado) */}
+        {activeTab === "integracoes" && (
         <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2.5">
@@ -2302,186 +2386,25 @@ export function AdminDashboardClient({
             )}
           </div>
 
-          {/* Buscador Integrado Multi-Fornecedor (CJ / 1688 / Banggood) */}
-          <div className="mt-7 border-t border-slate-100 pt-6">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  Pesquisar produtos nas APIs (Shopee • AliExpress • CJ • 1688 • Banggood)
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-500">
-                  Shopee e AliExpress aceitam busca em português e já retornam preços competitivos
-                  em Reais!
-                </p>
-              </div>
-              <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-bold">
-                {(
-                  [
-                    { id: "shopee", label: "Shopee BR" },
-                    { id: "aliexpress", label: "AliExpress" },
-                    { id: "cj", label: "CJ" },
-                    { id: "1688", label: "1688" },
-                    { id: "banggood", label: "Banggood" },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    onClick={() => {
-                      setSearchProvider(tab.id);
-                      setCjSearchError("");
-                      setCjResults([]);
-                    }}
-                    className={`rounded-lg px-2.5 py-1.5 transition cursor-pointer ${
-                      searchProvider === tab.id
-                        ? "bg-slate-900 text-white shadow-xs"
-                        : "text-slate-600 hover:text-slate-950"
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className="mt-3 flex gap-2">
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                <input
-                  type="text"
-                  value={cjQuery}
-                  onChange={(e) => setCjQuery(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleCJSearch(e);
-                    }
-                  }}
-                  placeholder={`Buscar em ${searchProvider === "shopee" ? "Shopee Brasil (em português)" : searchProvider === "aliexpress" ? "AliExpress (em português)" : searchProvider === "cj" ? "CJ Dropshipping" : searchProvider === "1688" ? "1688.com" : "Banggood"}`}
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
-                />
-              </div>
-              <button
-                type="button"
-                onClick={handleCJSearch}
-                disabled={cjSearching}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-600 disabled:opacity-60 cursor-pointer"
-              >
-                {cjSearching ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  `Buscar (${searchProvider.toUpperCase()})`
-                )}
-              </button>
-            </div>
-
-            {cjSearchError && (
-              <p className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800">
-                {cjSearchError}
-              </p>
-            )}
-
-            {cjResults.length > 0 && (
-              <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-                {cjResults.map((prod) => {
-                  const alreadyPublishedCustom = form.customSupplierProducts.some(
-                    (p) => p.id.toLowerCase() === prod.id.toLowerCase()
-                  );
-                  const alreadyAdded =
-                    alreadyPublishedCustom ||
-                    form.cjCuratedPids.includes(prod.pid) ||
-                    form.curatedShopeeIds.includes(prod.id.replace(/^SHP-/i, "")) ||
-                    form.curatedAliExpressIds.includes(prod.id.replace(/^ALI-/i, "")) ||
-                    form.curated1688Ids.includes(prod.id.replace(/^1688-/i, "")) ||
-                    form.curatedBanggoodIds.includes(prod.id.replace(/^BG-/i, ""));
-                  const estLucro = Math.max(
-                    0,
-                    prod.precoBrl - prod.pricing.custoTotalComImpostosBrl
-                  );
-
-                  return (
-                    <div
-                      key={prod.id}
-                      className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white"
-                    >
-                      <div className="flex aspect-square w-full items-center justify-center bg-white p-2 border-b border-slate-100">
-                        <img
-                          src={prod.imagemPrincipal}
-                          alt={prod.titulo}
-                          className="max-h-full max-w-full object-contain"
-                        />
-                      </div>
-                      <div className="flex flex-1 flex-col p-3.5 text-xs">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[10px] text-slate-400 truncate">
-                            {prod.fonte.toUpperCase()} • {prod.categoria}
-                          </span>
-                          <span className="text-[10px] font-bold text-amber-700 shrink-0">
-                            ★ {prod.avaliacao.toFixed(1)} ({prod.totalAvaliacoes})
-                          </span>
-                        </div>
-                        <p className="mt-1 line-clamp-2 font-bold text-slate-900">
-                          {prod.titulo}
-                        </p>
-                        <div className="mt-2.5 space-y-1 border-t border-slate-100 pt-2">
-                          <div className="flex justify-between text-slate-500">
-                            <span>{prod.custoMoeda === "BRL" ? "Preço na Loja:" : "Custo Fábrica:"}</span>
-                            <strong className="text-slate-800">
-                              {prod.custoMoeda === "BRL"
-                                ? formatarBRL(prod.custoOriginal ?? prod.precoBrl)
-                                : prod.custoMoeda === "CNY" && prod.custoOriginal
-                                  ? `¥ ${prod.custoOriginal.toFixed(2)} (US$ ${prod.precoUsd.toFixed(2)})`
-                                  : `US$ ${prod.precoUsd.toFixed(2)}`}
-                            </strong>
-                          </div>
-                          <div className="flex justify-between text-slate-500">
-                            <span>Preço Vitrine:</span>
-                            <strong className="text-slate-950">
-                              {formatarBRL(prod.precoBrl)}
-                            </strong>
-                          </div>
-                          {prod.modoAfiliado && prod.comissaoEstimadaPercent ? (
-                            <div className="flex justify-between text-emerald-700 font-bold">
-                              <span>Comissão Afiliado:</span>
-                              <span>{prod.comissaoEstimadaPercent.toFixed(1)}%</span>
-                            </div>
-                          ) : (
-                            <div className="flex justify-between text-emerald-700 font-bold">
-                              <span>Lucro Est.:</span>
-                              <span>{formatarBRL(estLucro)}</span>
-                            </div>
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          disabled={alreadyAdded}
-                          onClick={() =>
-                            prod.fonte === "cj"
-                              ? addApiResultToCurated(prod)
-                              : publishApiResultToShowcase(prod)
-                          }
-                          className={`mt-3 w-full rounded-xl py-2 text-xs font-bold transition cursor-pointer ${
-                            alreadyAdded
-                              ? "bg-emerald-100 text-emerald-800 cursor-default"
-                              : "bg-slate-900 text-white hover:bg-emerald-600"
-                          }`}
-                        >
-                          {alreadyAdded
-                            ? "Já publicado na Vitrine"
-                            : prod.fonte === "cj"
-                              ? "+ Adicionar PID à Vitrine"
-                              : "+ Publicar no Topo da Vitrine"}
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-            )}
+          <div className="mt-5 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs">
+            <span className="text-slate-600">Quer buscar produtos nas APIs (Shopee, AliExpress, CJ, 1688 ou Banggood)?</span>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab("vitrine");
+                setPublishMode("buscar");
+                setSearchProvider("cj");
+              }}
+              className="rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-600 cursor-pointer"
+            >
+              Abrir Buscador na aba Vitrine &amp; Produtos
+            </button>
           </div>
         </section>
+        )}
 
-        {/* BLOCO 5: PAGAMENTOS — MERCADO PAGO CARTÃO DE CRÉDITO & PIX */}
+        {/* BLOCO 5: PAGAMENTOS — MERCADO PAGO CARTÃO DE CRÉDITO & PIX (Aba Pagamentos) */}
+        {activeTab === "pagamentos" && (
         <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2.5">
@@ -2555,8 +2478,10 @@ export function AdminDashboardClient({
             </div>
           </div>
         </section>
+        )}
 
-        {/* BLOCO 6: MULTI-FORNECEDOR BANGGOOD & 1688.COM */}
+        {/* BLOCO 6A: INTEGRAÇÕES MULTI-FORNECEDOR (Aba Fornecedores & Avançado) */}
+        {activeTab === "integracoes" && (
         <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex items-center gap-2.5">
@@ -2835,20 +2760,237 @@ export function AdminDashboardClient({
               <p className="mt-2.5 text-xs font-semibold text-rose-700">{sourcingError}</p>
             )}
           </div>
+        </section>
+        )}
 
-          {/* Sub-bloco B: Cadastro direto Shopee / AliExpress / Banggood / 1688 na vitrine */}
-          <div ref={publishBoxRef} id="publicar-produto-rapido" className="mt-6 border-t border-slate-100 pt-5">
-            <h3 className="text-sm font-bold text-slate-950">
-              Publicar Produto Shopee, AliExpress, Banggood ou 1688.com na Vitrine (Automático)
-            </h3>
-            <p className="mt-0.5 text-xs text-slate-500">
-              Como a Shopee bloqueia servidores externos sem Open API, use a{" "}
-              <strong>Captura em 1 Clique pelo seu navegador</strong> abaixo para puxar{" "}
-              <strong>foto, preço, título e descrição automaticamente</strong> sem digitar nada!
-            </p>
+        {/* ABA 1: VITRINE & PRODUTOS (Fluxo principal simplificado) */}
+        {activeTab === "vitrine" && (
+        <>
+        <section
+          ref={publishBoxRef}
+          id="publicar-produto-rapido"
+          className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs"
+        >
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-center gap-2.5">
+              <PackagePlus className="h-5 w-5 text-emerald-600" />
+              <div>
+                <h2 className="text-lg font-extrabold text-slate-950">
+                  Publicar Produto na Vitrine
+                </h2>
+                <p className="text-xs text-slate-500">
+                  {data.shopeeConfigured
+                    ? "Open API da Shopee ativa — cole um link ou busque por nome para publicar no topo da vitrine com seu link de afiliado oficial."
+                    : "Cole o link do produto, busque na API ou cadastre manualmente."}
+                </p>
+              </div>
+            </div>
 
-            {/* Bloco Destaque: Captura em 1 Clique (Bookmarklet) */}
-            <div className="mt-3 rounded-2xl border-2 border-emerald-300 bg-gradient-to-br from-emerald-50 via-white to-amber-50/40 p-4 shadow-xs">
+            <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-100 p-1 text-xs font-bold">
+              {(
+                [
+                  { id: "link" as const, label: "Colar Link (Rápido)" },
+                  { id: "buscar" as const, label: "Buscar na Shopee (API)" },
+                  { id: "manual" as const, label: "Cadastro Manual" },
+                ]
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setPublishMode(m.id)}
+                  className={`rounded-lg px-3 py-1.5 transition cursor-pointer ${
+                    publishMode === m.id
+                      ? "bg-slate-900 text-white shadow-xs"
+                      : "text-slate-600 hover:text-slate-950"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* MODO BUSCA DIRETA NA API (Shopee / AliExpress / CJ / 1688 / Banggood) */}
+          {publishMode === "buscar" && (
+            <div className="mt-5 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-slate-600">
+                  Pesquise em português na <strong>Shopee Brasil</strong> e publique em 1 clique no
+                  topo da vitrine já com foto, preço real, comissão e link de afiliado!
+                </p>
+                <div className="inline-flex flex-wrap rounded-xl border border-slate-200 bg-slate-100 p-1 text-[11px] font-bold">
+                  {(
+                    [
+                      { id: "shopee", label: "Shopee BR" },
+                      { id: "aliexpress", label: "AliExpress" },
+                      { id: "cj", label: "CJ" },
+                      { id: "1688", label: "1688" },
+                      { id: "banggood", label: "Banggood" },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => {
+                        setSearchProvider(tab.id);
+                        setCjSearchError("");
+                        setCjResults([]);
+                      }}
+                      className={`rounded-lg px-2.5 py-1 transition cursor-pointer ${
+                        searchProvider === tab.id
+                          ? "bg-slate-900 text-white shadow-xs"
+                          : "text-slate-600 hover:text-slate-950"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    value={cjQuery}
+                    onChange={(e) => setCjQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleCJSearch(e);
+                      }
+                    }}
+                    placeholder={`Buscar em ${searchProvider === "shopee" ? "Shopee Brasil (ex.: skincare, vestido, garrafa térmica...)" : searchProvider === "aliexpress" ? "AliExpress (em português)" : searchProvider === "cj" ? "CJ Dropshipping" : searchProvider === "1688" ? "1688.com" : "Banggood"}`}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2.5 pl-10 pr-4 text-sm focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCJSearch}
+                  disabled={cjSearching}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-5 py-2.5 text-xs font-bold text-white hover:bg-emerald-600 disabled:opacity-60 cursor-pointer shrink-0"
+                >
+                  {cjSearching ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    `Buscar (${searchProvider.toUpperCase()})`
+                  )}
+                </button>
+              </div>
+
+              {cjSearchError && (
+                <p className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-800">
+                  {cjSearchError}
+                </p>
+              )}
+
+              {cjResults.length > 0 && (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {cjResults.map((prod) => {
+                    const alreadyPublishedCustom = form.customSupplierProducts.some(
+                      (p) => p.id.toLowerCase() === prod.id.toLowerCase()
+                    );
+                    const alreadyAdded =
+                      alreadyPublishedCustom ||
+                      form.cjCuratedPids.includes(prod.pid) ||
+                      form.curatedShopeeIds.includes(prod.id.replace(/^SHP-/i, "")) ||
+                      form.curatedAliExpressIds.includes(prod.id.replace(/^ALI-/i, "")) ||
+                      form.curated1688Ids.includes(prod.id.replace(/^1688-/i, "")) ||
+                      form.curatedBanggoodIds.includes(prod.id.replace(/^BG-/i, ""));
+                    const estLucro = Math.max(
+                      0,
+                      prod.precoBrl - prod.pricing.custoTotalComImpostosBrl
+                    );
+
+                    return (
+                      <div
+                        key={prod.id}
+                        className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white"
+                      >
+                        <div className="flex aspect-square w-full items-center justify-center bg-white p-2 border-b border-slate-100">
+                          <img
+                            src={prod.imagemPrincipal}
+                            alt={prod.titulo}
+                            className="max-h-full max-w-full object-contain"
+                          />
+                        </div>
+                        <div className="flex flex-1 flex-col p-3.5 text-xs">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[10px] text-slate-400 truncate">
+                              {prod.fonte.toUpperCase()} • {prod.categoria}
+                            </span>
+                            <span className="text-[10px] font-bold text-amber-700 shrink-0">
+                              ★ {prod.avaliacao.toFixed(1)} ({prod.totalAvaliacoes})
+                            </span>
+                          </div>
+                          <p className="mt-1 line-clamp-2 font-bold text-slate-900">
+                            {prod.titulo}
+                          </p>
+                          <div className="mt-2.5 space-y-1 border-t border-slate-100 pt-2">
+                            <div className="flex justify-between text-slate-500">
+                              <span>
+                                {prod.custoMoeda === "BRL" ? "Preço na Loja:" : "Custo Fábrica:"}
+                              </span>
+                              <strong className="text-slate-800">
+                                {prod.custoMoeda === "BRL"
+                                  ? formatarBRL(prod.custoOriginal ?? prod.precoBrl)
+                                  : prod.custoMoeda === "CNY" && prod.custoOriginal
+                                    ? `¥ ${prod.custoOriginal.toFixed(2)} (US$ ${prod.precoUsd.toFixed(2)})`
+                                    : `US$ ${prod.precoUsd.toFixed(2)}`}
+                              </strong>
+                            </div>
+                            <div className="flex justify-between text-slate-500">
+                              <span>Preço Vitrine:</span>
+                              <strong className="text-slate-950">
+                                {formatarBRL(prod.precoBrl)}
+                              </strong>
+                            </div>
+                            {prod.modoAfiliado && prod.comissaoEstimadaPercent ? (
+                              <div className="flex justify-between text-emerald-700 font-bold">
+                                <span>Comissão Afiliado:</span>
+                                <span>{prod.comissaoEstimadaPercent.toFixed(1)}%</span>
+                              </div>
+                            ) : (
+                              <div className="flex justify-between text-emerald-700 font-bold">
+                                <span>Lucro Est.:</span>
+                                <span>{formatarBRL(estLucro)}</span>
+                              </div>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            disabled={alreadyAdded}
+                            onClick={() =>
+                              prod.fonte === "cj"
+                                ? addApiResultToCurated(prod)
+                                : publishApiResultToShowcase(prod)
+                            }
+                            className={`mt-3 w-full rounded-xl py-2 text-xs font-bold transition cursor-pointer ${
+                              alreadyAdded
+                                ? "bg-emerald-100 text-emerald-800 cursor-default"
+                                : "bg-slate-900 text-white hover:bg-emerald-600"
+                            }`}
+                          >
+                            {alreadyAdded
+                              ? "Já publicado na Vitrine"
+                              : prod.fonte === "cj"
+                                ? "+ Adicionar PID à Vitrine"
+                                : "+ Publicar no Topo da Vitrine"}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          <div>
+            {/* Bloco Opcional: Captura em 1 Clique (Bookmarklet — recolhido por padrão) */}
+            {showBookmarkletTools && (
+            <div className="mt-4 rounded-2xl border-2 border-emerald-300 bg-gradient-to-br from-emerald-50 via-white to-amber-50/40 p-4 shadow-xs">
               <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
                 <div className="space-y-1">
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-900">
@@ -2909,12 +3051,26 @@ export function AdminDashboardClient({
                 </div>
               </div>
             </div>
+            )}
 
-            {/* Barra de Importação Automática por Link */}
-            <div className="mt-3 rounded-2xl border border-orange-200 bg-orange-50/50 p-4">
-              <label className="block text-xs font-bold text-slate-800 mb-1.5">
-                Ou cole o link / texto de compartilhamento aqui:
-              </label>
+            {/* MODO COLAR LINK (RÁPIDO) */}
+            {publishMode === "link" && (
+            <div className="mt-4 rounded-2xl border border-orange-200 bg-orange-50/50 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                <label className="text-xs font-bold text-slate-800">
+                  Cole o link do produto (Shopee, AliExpress, Banggood ou 1688):
+                </label>
+                <button
+                  type="button"
+                  onClick={() => setShowBookmarkletTools((v) => !v)}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+                >
+                  <Bookmark className="h-3 w-3" />
+                  {showBookmarkletTools
+                    ? "Ocultar favorito do navegador"
+                    : "Usar favorito do navegador (outras lojas)"}
+                </button>
+              </div>
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
@@ -3019,8 +3175,46 @@ export function AdminDashboardClient({
                   </div>
                 );
               })()}
+              {(newSupplierImage || newSupplierTitle) && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setShowExtraLinkFields((v) => !v)}
+                    className="inline-flex items-center gap-1 font-bold text-slate-600 hover:text-slate-900 cursor-pointer"
+                  >
+                    <SlidersHorizontal className="h-3.5 w-3.5" />
+                    {showExtraLinkFields
+                      ? "Ocultar campos extras"
+                      : "Ajustar título, categoria, preço ou foto antes de publicar"}
+                    {showExtraLinkFields ? (
+                      <ChevronUp className="h-3.5 w-3.5" />
+                    ) : (
+                      <ChevronDown className="h-3.5 w-3.5" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNewSupplierTitle("");
+                      setNewSupplierImage("");
+                      setNewSupplierUrl("");
+                      setNewSupplierDesc("");
+                      setQuickImportUrl("");
+                      setQuickImportMsg("");
+                      setQuickImportErr("");
+                      setMatchedExistingProductId(null);
+                      setShowExtraLinkFields(false);
+                    }}
+                    className="font-semibold text-slate-400 hover:text-rose-600 cursor-pointer"
+                  >
+                    Limpar prévia
+                  </button>
+                </div>
+              )}
             </div>
+            )}
 
+            {(publishMode === "manual" || (publishMode === "link" && showExtraLinkFields)) && (
             <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
               <div>
                 <label className="block text-[11px] font-bold text-slate-600 mb-1">
@@ -3187,13 +3381,19 @@ export function AdminDashboardClient({
                   className="flex w-full items-center justify-center gap-1 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-emerald-600 cursor-pointer"
                 >
                   <Plus className="h-4 w-4" />
-                  Adicionar
+                  Publicar na Vitrine
                 </button>
               </div>
             </div>
+            )}
+          </div>
+        </section>
 
+        {/* CARD 2 DA ABA VITRINE: SEUS PRODUTOS PUBLICADOS */}
+        <section className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-xs">
+          <div>
             {form.customSupplierProducts.length > 0 && (
-              <div ref={publishedListRef} className="mt-5 space-y-3 border-t border-slate-100 pt-5">
+              <div ref={publishedListRef} className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2.5">
                   <div>
                     <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
@@ -3638,20 +3838,35 @@ export function AdminDashboardClient({
                 )}
               </div>
             )}
+            {form.customSupplierProducts.length === 0 && (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-8 text-center text-xs text-slate-500">
+                <p className="font-bold text-slate-700">
+                  Nenhum anúncio publicado manualmente ainda.
+                </p>
+                <p className="mt-1">
+                  Cole um link da Shopee acima ou use a aba <strong>Buscar na Shopee (API)</strong>{" "}
+                  para publicar seu primeiro produto no topo da vitrine!
+                </p>
+              </div>
+            )}
           </div>
         </section>
+        </>
+        )}
 
-        {/* Botão de salvar no rodapé */}
-        <div className="flex items-center justify-end gap-3 pt-2">
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
-          >
-            {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-            Salvar Todas as Configurações
-          </button>
-        </div>
+        {/* Botão de salvar no rodapé (nas abas de configurações) */}
+        {activeTab !== "vitrine" && (
+          <div className="flex items-center justify-end gap-3 pt-2">
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-6 py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+            >
+              {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+              Salvar Todas as Configurações
+            </button>
+          </div>
+        )}
       </form>
 
       {/* MODAL DE EDIÇÃO DE ANÚNCIO PUBLICADO */}
