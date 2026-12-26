@@ -5,7 +5,11 @@ import {
   isAliExpressConfigured,
 } from "@/lib/aliexpress-client";
 import { isBlockedProductContent } from "@/lib/content-filter";
-import { getShopeeProductById, isShopeeConfigured } from "@/lib/shopee-client";
+import {
+  getShopeeProductById,
+  isShopeeConfigured,
+  resolveShopeeItemIdFromUrl,
+} from "@/lib/shopee-client";
 import { getEffectiveStoreRuntime } from "@/lib/store-settings";
 
 type DetectedSupplier = "shopee" | "aliexpress" | "banggood" | "1688";
@@ -232,6 +236,41 @@ export async function POST(req: NextRequest) {
     let finalUrl = inputUrl;
     let html = "";
     let fetchBlocked = false;
+
+    // Caminho ultra-rápido da Shopee Open API: resolve links curtos (s.shopee.com.br / shope.ee)
+    // lendo o header Location antes de qualquer tela de login, e puxa 100% dos dados via GraphQL oficial!
+    if (detectSupplierFromUrl(inputUrl) === "shopee" && isShopeeConfigured()) {
+      try {
+        const resolved = await resolveShopeeItemIdFromUrl(inputUrl);
+        if (resolved.resolvedUrl) finalUrl = resolved.resolvedUrl;
+        if (resolved.itemId) {
+          const runtime = await getEffectiveStoreRuntime();
+          const prod = await getShopeeProductById(resolved.itemId, runtime);
+          if (prod) {
+            return NextResponse.json({
+              ok: true,
+              dados: {
+                fornecedor: "shopee",
+                moeda: "BRL",
+                titulo: prod.titulo,
+                categoria: guessCategoryFromTitle(prod.titulo),
+                preco: prod.custoOriginal ?? prod.precoBrl,
+                imagem: prod.imagemPrincipal,
+                descricao: prod.descricaoCurta,
+                linkOriginal: prod.linkAfiliado || inputUrl,
+                linkResolvido: finalUrl,
+                modoAfiliadoSugerido: true,
+                comissaoEstimadaPercent: prod.comissaoEstimadaPercent,
+              },
+              aviso:
+                "Dados 100% preenchidos automaticamente via Open API oficial da Shopee Brasil (com link de afiliado oficial)!",
+            });
+          }
+        }
+      } catch {
+        // segue para estratégia padrão
+      }
+    }
 
     const uaStrategies = [
       "facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)",

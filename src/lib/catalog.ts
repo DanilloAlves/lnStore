@@ -183,20 +183,38 @@ export async function getUnifiedCatalog(params: {
 
   // 3. Sem fallback demo: exibe apenas produtos reais cadastrados ou vindos das APIs ativas
 
-  // 4. Prioriza produtos curados e de menor preço (Shopee / AliExpress / 1688 / Banggood)
-  if (runtime.settings.prioritizeChinaLowCost && combined.length > 1) {
-    const curatedSet = new Set([
+  // 4. Produtos cadastrados manualmente no /admin SEMPRE ficam nas primeiras posições!
+  // Em seguida vêm os produtos curados via API e, por fim, os produtos automáticos das APIs.
+  if (combined.length > 1) {
+    const manualOrderMap = new Map<string, number>();
+    customProducts.forEach((p, idx) => manualOrderMap.set(p.id, idx));
+
+    const curatedApiSet = new Set([
       ...runtime.settings.cjCuratedPids,
       ...runtime.settings.curatedShopeeIds,
       ...runtime.settings.curatedAliExpressIds,
       ...runtime.settings.curated1688Ids,
       ...runtime.settings.curatedBanggoodIds,
     ]);
+
     combined.sort((a, b) => {
-      const aCurated = curatedSet.has(a.pid) || curatedSet.has(a.id) ? 0 : 1;
-      const bCurated = curatedSet.has(b.pid) || curatedSet.has(b.id) ? 0 : 1;
+      const aManualIdx = manualOrderMap.get(a.id);
+      const bManualIdx = manualOrderMap.get(b.id);
+      const aIsManual = aManualIdx !== undefined;
+      const bIsManual = bManualIdx !== undefined;
+
+      if (aIsManual && bIsManual) return aManualIdx - bManualIdx;
+      if (aIsManual) return -1;
+      if (bIsManual) return 1;
+
+      const aCurated = curatedApiSet.has(a.pid) || curatedApiSet.has(a.id) ? 0 : 1;
+      const bCurated = curatedApiSet.has(b.pid) || curatedApiSet.has(b.id) ? 0 : 1;
       if (aCurated !== bCurated) return aCurated - bCurated;
-      return a.precoBrl - b.precoBrl;
+
+      if (runtime.settings.prioritizeChinaLowCost) {
+        return a.precoBrl - b.precoBrl;
+      }
+      return 0;
     });
   }
 

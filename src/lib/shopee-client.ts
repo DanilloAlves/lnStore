@@ -1,10 +1,87 @@
 import crypto from "crypto";
+import { guessBeautyOrStoreCategory } from "./bookmarklet";
 import { getPresetById, isBlockedProductContent } from "./content-filter";
 import { arredondarPsicologico } from "./pricing";
 import type { EffectiveStoreRuntime } from "./store-settings";
 import type { PricingBreakdown, Product, ProductVariant } from "./types";
 
 const SHOPEE_GRAPHQL_URL = "https://open-api.affiliate.shopee.com.br/graphql";
+
+/**
+ * Extrai o itemId numérico da Shopee a partir de qualquer formato de URL
+ * (incluindo URLs codificadas dentro de ?next=... após redirecionamento de login).
+ */
+export function extractShopeeItemIdFromUrl(rawUrl: string): string | null {
+  if (!rawUrl) return null;
+  const candidates = [rawUrl];
+  try {
+    const decoded = decodeURIComponent(rawUrl);
+    if (decoded !== rawUrl) candidates.push(decoded);
+    const decodedTwice = decodeURIComponent(decoded);
+    if (decodedTwice !== decoded) candidates.push(decodedTwice);
+  } catch {
+    // ignora decode inválido
+  }
+
+  for (const candidate of candidates) {
+    const match =
+      candidate.match(/-i\.\d+\.(\d+)/i) ||
+      candidate.match(/\/product\/\d+\/(\d+)/i) ||
+      candidate.match(/\/item\/\d+\/(\d+)/i) ||
+      candidate.match(/[?&](?:itemid|item_id)=(\d+)/i);
+    if (match?.[1]) return match[1];
+  }
+  return null;
+}
+
+/**
+ * Segue até 5 redirecionamentos HTTP (manual) para extrair o itemId mesmo
+ * de links curtos (s.shopee.com.br / shope.ee) antes de cair em tela de login.
+ */
+export async function resolveShopeeItemIdFromUrl(rawUrl: string): Promise<{
+  itemId: string | null;
+  resolvedUrl: string;
+}> {
+  const direct = extractShopeeItemIdFromUrl(rawUrl);
+  if (direct) return { itemId: direct, resolvedUrl: rawUrl };
+
+  let currentUrl = rawUrl;
+  for (let hop = 0; hop < 5; hop++) {
+    try {
+      const resp = await fetch(currentUrl, {
+        method: "GET",
+        redirect: "manual",
+        headers: {
+          "User-Agent":
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
+          Accept: "text/html,application/xhtml+xml,*/*;q=0.8",
+          "Accept-Language": "pt-BR,pt;q=0.9",
+        },
+        signal: AbortSignal.timeout(4500),
+      });
+
+      const loc = resp.headers.get("location");
+      if (!loc) break;
+
+      const nextUrl = new URL(loc, currentUrl).toString();
+      currentUrl = nextUrl;
+
+      const found = extractShopeeItemIdFromUrl(nextUrl);
+      if (found) {
+        return { itemId: found, resolvedUrl: nextUrl };
+      }
+
+      if (resp.status < 300 || resp.status >= 400) break;
+    } catch {
+      break;
+    }
+  }
+
+  return {
+    itemId: extractShopeeItemIdFromUrl(currentUrl),
+    resolvedUrl: currentUrl,
+  };
+}
 
 function getShopeeCredentials(): { appId: string; appSecret: string } | null {
   const appId = process.env.SHOPEE_APP_ID?.trim() || "";
@@ -23,6 +100,7 @@ interface ShopeeNode {
   imageUrl?: string;
   priceMin?: string | number;
   priceMax?: string | number;
+  priceDiscountRate?: string | number;
   productLink?: string;
   offerLink?: string;
   commissionRate?: string | number;
@@ -93,7 +171,11 @@ function mapShopeeNodeToProduct(
         precoBaseBrl * (1 + runtime.settings.profitMarginPercent / 100)
       );
 
-  const precoOriginalBrl = arredondarPsicologico(precoFinalBrl * 1.22);
+  const discountRateRaw = Number(node.priceDiscountRate || 0);
+  const precoOriginalBrl =
+    discountRateRaw > 5 && discountRateRaw < 85
+      ? Math.round((precoFinalBrl / (1 - discountRateRaw / 100)) * 100) / 100
+      : arredondarPsicologico(precoFinalBrl * 1.22);
   const precoUsdEq = Math.round((precoBaseBrl / usdRate) * 100) / 100;
   const comissaoRaw = Number(node.commissionRate || 0);
   const comissaoPercent = comissaoRaw > 0 && comissaoRaw <= 1 ? Math.round(comissaoRaw * 1000) / 10 : Math.round(comissaoRaw * 10) / 10;
@@ -117,7 +199,15 @@ function mapShopeeNodeToProduct(
     "/images/products/suporte-magnetico.jpg";
   const linkAfiliado = node.offerLink || node.productLink || undefined;
   const titulo = override?.tituloPt || String(node.productName || "Produto Selecionado LNStore");
-  const categoria = override?.categoriaPt || forcedCategoryPt || "Seleção LNStore";
+  const categoria =
+    override?.categoriaPt || forcedCategoryPt || guessBeautyOrStoreCategory(titulo);
+  const ratingVal = Number(node.ratingStar) > 0 ? Number(node.ratingStar) : 4.9;
+  const salesCount = Number(node.sales) > 0 ? Number(node.sales) : 85;
+  const autoDescParts: string[] = [];
+  if (node.shopName) autoDescParts.push(`Loja ${node.shopName}`);
+  if (Number(node.sales) > 0) autoDescParts.push(`${salesCount}+ pedidos`);
+  autoDescParts.push(`Avaliação ${ratingVal.toFixed(1)}★`);
+  const autoDescCurta = `${autoDescParts.join(" • ")} — Oferta verificada pela curadoria LNStore com ótimo custo-benefício.`;
 
   const defaultVariant: ProductVariant = {
     id: `${pid}-default`,
@@ -137,12 +227,8 @@ function mapShopeeNodeToProduct(
     sku: pid,
     titulo,
     categoria,
-    descricaoCurta:
-      override?.descricaoPt ||
-      "Produto selecionado pela curadoria LNStore com excelente custo-benefício e envio rastreado.",
-    descricaoCompleta:
-      override?.descricaoPt ||
-      "Produto verificado e selecionado pela curadoria LNStore com preço competitivo em Reais e compra segura.",
+    descricaoCurta: override?.descricaoPt || autoDescCurta,
+    descricaoCompleta: override?.descricaoPt || autoDescCurta,
     especificacoes: [
       `Código do produto: ${rawId}`,
       "Curadoria verificada LNStore • Studio Laura Nascimento",
@@ -189,6 +275,7 @@ async function fetchShopeeByKeyword(params: {
           imageUrl
           priceMin
           priceMax
+          priceDiscountRate
           productLink
           offerLink
           commissionRate
@@ -247,6 +334,7 @@ export async function getShopeeProductById(
           imageUrl
           priceMin
           priceMax
+          priceDiscountRate
           productLink
           offerLink
           commissionRate

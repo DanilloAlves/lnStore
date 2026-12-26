@@ -1181,6 +1181,76 @@ export function AdminDashboardClient({
     }
   };
 
+  const publishApiResultToShowcase = (prod: Product) => {
+    if (!form) return;
+    if (prod.fonte === "cj" || prod.fonte === "demo") {
+      addPidToCurated(prod.pid);
+      return;
+    }
+
+    const alreadyInCustom = form.customSupplierProducts.some(
+      (p) => p.id.toLowerCase() === prod.id.toLowerCase()
+    );
+    if (alreadyInCustom) return;
+
+    const nowIso = new Date().toISOString();
+    const fonte: CustomSupplierProduct["fonte"] =
+      prod.fonte === "shopee"
+        ? "shopee"
+        : prod.fonte === "aliexpress"
+          ? "aliexpress"
+          : prod.fonte === "admitad"
+            ? "admitad"
+            : prod.fonte === "1688"
+              ? "1688"
+              : "banggood";
+
+    const custoMoeda: CustomSupplierProduct["custoMoeda"] =
+      prod.custoMoeda || (fonte === "shopee" || fonte === "aliexpress" ? "BRL" : "USD");
+    const custoOriginal =
+      prod.custoOriginal && prod.custoOriginal > 0
+        ? prod.custoOriginal
+        : custoMoeda === "BRL"
+          ? prod.precoBrl
+          : prod.precoUsd;
+
+    const novo: CustomSupplierProduct = {
+      id: prod.id,
+      fonte,
+      sku: prod.sku || prod.id,
+      titulo: prod.titulo,
+      categoria:
+        prod.categoria && prod.categoria !== "Seleção LNStore"
+          ? prod.categoria
+          : guessBeautyOrStoreCategory(prod.titulo),
+      descricao:
+        prod.descricaoCurta ||
+        "Produto selecionado pela curadoria LNStore com ótimo custo-benefício.",
+      imagem: prod.imagemPrincipal || "/images/products/suporte-magnetico.jpg",
+      fornecedorUrl: prod.linkAfiliado || prod.fornecedorUrl || "",
+      custoMoeda,
+      custoOriginal: Math.round(custoOriginal * 100) / 100,
+      prazoEntrega:
+        prod.prazoEntrega ||
+        (fonte === "shopee" ? "5 a 14 dias úteis" : "12 a 25 dias corridos"),
+      modoAfiliado: Boolean(prod.modoAfiliado && (prod.linkAfiliado || prod.fornecedorUrl)),
+      ativo: true,
+      ultimaVerificacaoPreco: nowIso,
+      ultimoStatusPreco: "ok",
+    };
+
+    const updatedForm: ManagerSettings = {
+      ...form,
+      customSupplierProducts: [novo, ...form.customSupplierProducts],
+    };
+
+    setForm(updatedForm);
+    void saveSettingsPayload(
+      updatedForm,
+      `Produto "${prod.titulo}" publicado no topo da vitrine e disponível para edição!`
+    );
+  };
+
   const addApiResultToCurated = (prod: Product) => {
     if (!form) return;
     if (prod.fonte === "shopee") {
@@ -2314,7 +2384,11 @@ export function AdminDashboardClient({
             {cjResults.length > 0 && (
               <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {cjResults.map((prod) => {
+                  const alreadyPublishedCustom = form.customSupplierProducts.some(
+                    (p) => p.id.toLowerCase() === prod.id.toLowerCase()
+                  );
                   const alreadyAdded =
+                    alreadyPublishedCustom ||
                     form.cjCuratedPids.includes(prod.pid) ||
                     form.curatedShopeeIds.includes(prod.id.replace(/^SHP-/i, "")) ||
                     form.curatedAliExpressIds.includes(prod.id.replace(/^ALI-/i, "")) ||
@@ -2330,25 +2404,34 @@ export function AdminDashboardClient({
                       key={prod.id}
                       className="flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white"
                     >
-                      <img
-                        src={prod.imagemPrincipal}
-                        alt={prod.titulo}
-                        className="aspect-[4/3] w-full object-cover bg-slate-100"
-                      />
+                      <div className="flex aspect-square w-full items-center justify-center bg-white p-2 border-b border-slate-100">
+                        <img
+                          src={prod.imagemPrincipal}
+                          alt={prod.titulo}
+                          className="max-h-full max-w-full object-contain"
+                        />
+                      </div>
                       <div className="flex flex-1 flex-col p-3.5 text-xs">
-                        <span className="font-mono text-[10px] text-slate-400">
-                          {prod.fonte.toUpperCase()} • ID: {prod.id}
-                        </span>
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono text-[10px] text-slate-400 truncate">
+                            {prod.fonte.toUpperCase()} • {prod.categoria}
+                          </span>
+                          <span className="text-[10px] font-bold text-amber-700 shrink-0">
+                            ★ {prod.avaliacao.toFixed(1)} ({prod.totalAvaliacoes})
+                          </span>
+                        </div>
                         <p className="mt-1 line-clamp-2 font-bold text-slate-900">
                           {prod.titulo}
                         </p>
                         <div className="mt-2.5 space-y-1 border-t border-slate-100 pt-2">
                           <div className="flex justify-between text-slate-500">
-                            <span>Custo Fábrica:</span>
+                            <span>{prod.custoMoeda === "BRL" ? "Preço na Loja:" : "Custo Fábrica:"}</span>
                             <strong className="text-slate-800">
-                              {prod.custoMoeda === "CNY" && prod.custoOriginal
-                                ? `¥ ${prod.custoOriginal.toFixed(2)} (US$ ${prod.precoUsd.toFixed(2)})`
-                                : `US$ ${prod.precoUsd.toFixed(2)}`}
+                              {prod.custoMoeda === "BRL"
+                                ? formatarBRL(prod.custoOriginal ?? prod.precoBrl)
+                                : prod.custoMoeda === "CNY" && prod.custoOriginal
+                                  ? `¥ ${prod.custoOriginal.toFixed(2)} (US$ ${prod.precoUsd.toFixed(2)})`
+                                  : `US$ ${prod.precoUsd.toFixed(2)}`}
                             </strong>
                           </div>
                           <div className="flex justify-between text-slate-500">
@@ -2357,22 +2440,37 @@ export function AdminDashboardClient({
                               {formatarBRL(prod.precoBrl)}
                             </strong>
                           </div>
-                          <div className="flex justify-between text-emerald-700 font-bold">
-                            <span>Lucro Est.:</span>
-                            <span>{formatarBRL(estLucro)}</span>
-                          </div>
+                          {prod.modoAfiliado && prod.comissaoEstimadaPercent ? (
+                            <div className="flex justify-between text-emerald-700 font-bold">
+                              <span>Comissão Afiliado:</span>
+                              <span>{prod.comissaoEstimadaPercent.toFixed(1)}%</span>
+                            </div>
+                          ) : (
+                            <div className="flex justify-between text-emerald-700 font-bold">
+                              <span>Lucro Est.:</span>
+                              <span>{formatarBRL(estLucro)}</span>
+                            </div>
+                          )}
                         </div>
                         <button
                           type="button"
                           disabled={alreadyAdded}
-                          onClick={() => addApiResultToCurated(prod)}
+                          onClick={() =>
+                            prod.fonte === "cj"
+                              ? addApiResultToCurated(prod)
+                              : publishApiResultToShowcase(prod)
+                          }
                           className={`mt-3 w-full rounded-xl py-2 text-xs font-bold transition cursor-pointer ${
                             alreadyAdded
                               ? "bg-emerald-100 text-emerald-800 cursor-default"
                               : "bg-slate-900 text-white hover:bg-emerald-600"
                           }`}
                         >
-                          {alreadyAdded ? "Já está na Vitrine" : "+ Adicionar à Vitrine"}
+                          {alreadyAdded
+                            ? "Já publicado na Vitrine"
+                            : prod.fonte === "cj"
+                              ? "+ Adicionar PID à Vitrine"
+                              : "+ Publicar no Topo da Vitrine"}
                         </button>
                       </div>
                     </div>

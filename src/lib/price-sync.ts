@@ -1,7 +1,12 @@
 import { get1688ProductById, is1688Configured } from "./1688-client";
 import { getAliExpressProductById, isAliExpressConfigured } from "./aliexpress-client";
 import { getBanggoodProductById, isBanggoodConfigured } from "./banggood-client";
-import { getShopeeProductById, isShopeeConfigured } from "./shopee-client";
+import {
+  extractShopeeItemIdFromUrl,
+  getShopeeProductById,
+  isShopeeConfigured,
+  resolveShopeeItemIdFromUrl,
+} from "./shopee-client";
 import {
   getEffectiveStoreRuntime,
   saveManagerSettings,
@@ -186,14 +191,6 @@ async function fetchResolvedPage(url: string): Promise<{
   return { finalUrl, html, blocked };
 }
 
-function extractShopeeItemId(url: string): string | null {
-  const match =
-    url.match(/-i\.\d+\.(\d+)/i) ||
-    url.match(/\/product\/\d+\/(\d+)/i) ||
-    url.match(/[?&]itemid=(\d+)/i);
-  return match?.[1] || null;
-}
-
 function extractAliExpressItemId(url: string): string | null {
   const match =
     url.match(/\/item\/(\d+)\.html/i) || url.match(/[?&]itemId=(\d+)/i);
@@ -297,10 +294,15 @@ async function checkSingleProductPrice(
   let fetchBlocked = false;
 
   const tryOfficialApi = async (
-    targetUrl: string
+    targetUrl: string,
+    allowRedirectResolve = false
   ): Promise<{ price: number; moeda: CustomSupplierProduct["custoMoeda"] } | null> => {
     if (item.fonte === "shopee" && isShopeeConfigured()) {
-      const itemId = extractShopeeItemId(targetUrl);
+      let itemId = extractShopeeItemIdFromUrl(targetUrl);
+      if (!itemId && allowRedirectResolve) {
+        const resolved = await resolveShopeeItemIdFromUrl(targetUrl);
+        itemId = resolved.itemId;
+      }
       if (itemId) {
         try {
           const prod = await getShopeeProductById(itemId, runtime);
@@ -366,8 +368,8 @@ async function checkSingleProductPrice(
     return null;
   };
 
-  // 1. Tenta API oficial direto pela URL original
-  let apiResult = await tryOfficialApi(url);
+  // 1. Tenta API oficial direto pela URL original (resolvendo links curtos s.shopee.com.br via Location header)
+  let apiResult = await tryOfficialApi(url, true);
   let detectedPrice: number | null = apiResult?.price ?? null;
   let origem: "api_oficial" | "html" | undefined = apiResult ? "api_oficial" : undefined;
 
