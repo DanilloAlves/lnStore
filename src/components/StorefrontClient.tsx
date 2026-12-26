@@ -24,7 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
-import { PRIORITY_CATEGORY_PRESETS } from "@/lib/content-filter";
+import { STORE_CATEGORIES } from "@/lib/categories";
 import type { CatalogSource, Product, PublicPaymentOptions } from "@/lib/types";
 import { criarLinkWhatsAppStudio, formatarBRL } from "@/lib/validators";
 
@@ -85,10 +85,12 @@ export function StorefrontClient({
   const hasLiveApi = initialFontesAtivas.some((f) => f !== "demo");
 
   const categorias = useMemo(() => {
-    const presetNames = PRIORITY_CATEGORY_PRESETS.map((p) => p.nomePt);
+    const presetNames = STORE_CATEGORIES.map((c) => c.nomePt);
     const dynamicNames = Object.keys(categoryCounts);
     const merged = Array.from(new Set([...dynamicNames, ...presetNames])).sort(
       (a, b) => {
+        if (a === "Variedades & Ofertas") return 1;
+        if (b === "Variedades & Ofertas") return -1;
         const countDiff = (categoryCounts[b] ?? 0) - (categoryCounts[a] ?? 0);
         if (countDiff !== 0) return countDiff;
         return a.localeCompare(b, "pt-BR");
@@ -200,14 +202,23 @@ export function StorefrontClient({
       list = list.filter((p) => p.categoria === selectedCategory);
     }
     if (searchTerm.trim()) {
-      const q = searchTerm.toLowerCase();
-      list = list.filter(
-        (p) =>
-          p.titulo.toLowerCase().includes(q) ||
-          p.descricaoCurta.toLowerCase().includes(q) ||
-          p.categoria.toLowerCase().includes(q) ||
-          p.sku.toLowerCase().includes(q)
-      );
+      const norm = (s: string) =>
+        s
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .replace(/[^a-z0-9\s]/g, " ")
+          .replace(/\s+/g, " ")
+          .trim();
+      const tokens = norm(searchTerm).split(" ").filter((t) => t.length >= 2);
+      if (tokens.length > 0) {
+        list = list.filter((p) => {
+          const hay = norm(
+            `${p.titulo} ${p.descricaoCurta} ${p.categoria} ${p.sku} ${p.fornecedorNome || ""}`
+          );
+          return tokens.every((t) => hay.includes(t));
+        });
+      }
     }
     if (sortBy === "menor-preco") {
       list.sort((a, b) => a.precoBrl - b.precoBrl);
@@ -432,7 +443,7 @@ export function StorefrontClient({
                 type="search"
                 value={searchTerm}
                 onChange={(e) => handleSearchChange(e.target.value)}
-                placeholder="Buscar produto, categoria ou SKU (ex.: skincare, cílios, unhas, organizador)..."
+                placeholder="Buscar qualquer produto em todas as lojas (ex.: skincare, vestido, fone, garrafa térmica)..."
                 className="w-full rounded-xl border border-[#ead6ca] bg-[#fdf8f5] py-2.5 pl-10 pr-4 text-sm text-[#3b2117] placeholder:text-[#9c7866] focus:border-[#b57e48] focus:bg-white focus:outline-none"
               />
             </div>

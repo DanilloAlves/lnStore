@@ -103,6 +103,27 @@ export const PRIORITY_CATEGORY_PRESETS: PriorityCategoryPreset[] = [
     cjKeywords: ["insulated water bottle", "resistance bands fitness", "jump rope digital"],
     ptKeywords: ["garrafa termica inox academia", "kit elastico treino", "pistola massageadora"],
   },
+  {
+    id: "saude-cuidados",
+    nomePt: "Saúde & Cuidados",
+    descricao: "Vitaminas, higiene bucal, barbeadores, balanças e cuidados pessoais",
+    cjKeywords: ["oral irrigator", "electric shaver", "digital body scale"],
+    ptKeywords: ["vitaminas colageno suplemento", "irrigador oral escova eletrica", "barbeador aparador pelos"],
+  },
+  {
+    id: "bebes-infantil",
+    nomePt: "Bebês & Infantil",
+    descricao: "Brinquedos, enxoval de bebê, roupas infantis e acessórios",
+    cjKeywords: ["baby care kit", "educational kids toys", "plush toy"],
+    ptKeywords: ["brinquedos educativos infantil", "enxoval bebe mamadeira", "roupa infantil crianca"],
+  },
+  {
+    id: "papelaria-presentes",
+    nomePt: "Papelaria & Presentes",
+    descricao: "Papelaria criativa, material escolar, livros, festas e presentes",
+    cjKeywords: ["stationery set", "school supplies", "gift box"],
+    ptKeywords: ["kit papelaria caneta caderno", "material escolar estojo", "decoracao festa presente"],
+  },
 ];
 
 export const DEFAULT_PRIORITY_CATEGORY_IDS = [

@@ -48,6 +48,7 @@ import {
   guessBeautyOrStoreCategory,
   type CapturedProductPayload,
 } from "@/lib/bookmarklet";
+import { STORE_CATEGORIES } from "@/lib/categories";
 import { PRIORITY_CATEGORY_PRESETS } from "@/lib/content-filter";
 import type { LiveExchangeRate } from "@/lib/exchange-rate";
 import type {
@@ -3271,7 +3272,7 @@ export function AdminDashboardClient({
                   onChange={(e) => setNewSupplierCategory(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold"
                 >
-                  {PRIORITY_CATEGORY_PRESETS.map((p) => (
+                  {STORE_CATEGORIES.map((p) => (
                     <option key={p.id} value={p.nomePt}>
                       {p.nomePt}
                     </option>
@@ -3731,10 +3732,10 @@ export function AdminDashboardClient({
                             aria-label={`Alterar categoria de ${item.titulo}`}
                             className="rounded-lg border border-slate-200 bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700"
                           >
-                            {!PRIORITY_CATEGORY_PRESETS.some((p) => p.nomePt === item.categoria) && (
+                            {!STORE_CATEGORIES.some((p) => p.nomePt === item.categoria) && (
                               <option value={item.categoria}>{item.categoria}</option>
                             )}
-                            {PRIORITY_CATEGORY_PRESETS.map((p) => (
+                            {STORE_CATEGORIES.map((p) => (
                               <option key={p.id} value={p.nomePt}>
                                 {p.nomePt}
                               </option>
@@ -3963,14 +3964,14 @@ export function AdminDashboardClient({
                   }
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold focus:border-emerald-500 focus:bg-white focus:outline-none"
                 >
-                  {!PRIORITY_CATEGORY_PRESETS.some(
+                  {!STORE_CATEGORIES.some(
                     (p) => p.nomePt === editingProduct.categoria
                   ) && (
                     <option value={editingProduct.categoria}>
                       {editingProduct.categoria}
                     </option>
                   )}
-                  {PRIORITY_CATEGORY_PRESETS.map((p) => (
+                  {STORE_CATEGORIES.map((p) => (
                     <option key={p.id} value={p.nomePt}>
                       {p.nomePt}
                     </option>

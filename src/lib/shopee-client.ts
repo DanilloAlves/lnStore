@@ -1,9 +1,10 @@
 import crypto from "crypto";
-import { guessBeautyOrStoreCategory } from "./bookmarklet";
 import {
-  isBlockedProductContent,
-  PRIORITY_CATEGORY_PRESETS,
-} from "./content-filter";
+  classifyProductCategory,
+  getCategoryDefinitionByName,
+  STORE_CATEGORIES,
+} from "./categories";
+import { isBlockedProductContent } from "./content-filter";
 import { arredondarPsicologico } from "./pricing";
 import type { EffectiveStoreRuntime } from "./store-settings";
 import type { PricingBreakdown, Product, ProductVariant } from "./types";
@@ -203,7 +204,9 @@ function mapShopeeNodeToProduct(
   const linkAfiliado = node.offerLink || node.productLink || undefined;
   const titulo = override?.tituloPt || String(node.productName || "Produto Selecionado LNStore");
   const categoria =
-    override?.categoriaPt || forcedCategoryPt || guessBeautyOrStoreCategory(titulo);
+    override?.categoriaPt ||
+    forcedCategoryPt ||
+    classifyProductCategory({ titulo, loja: node.shopName });
   const ratingVal = Number(node.ratingStar) > 0 ? Number(node.ratingStar) : 4.9;
   const salesCount = Number(node.sales) > 0 ? Number(node.sales) : 85;
   const autoDescParts: string[] = [];
@@ -463,13 +466,10 @@ export async function searchShopeeProducts(params: {
     categoryName !== "Todas" &&
     categoryName.toLowerCase() !== "variedades & ofertas"
   ) {
-    const normalizedTarget = categoryName.trim().toLowerCase();
-    const matchedPreset = PRIORITY_CATEGORY_PRESETS.find(
-      (p) => p.nomePt.toLowerCase() === normalizedTarget
-    );
+    const matchedCategory = getCategoryDefinitionByName(categoryName);
     const keywords =
-      matchedPreset && matchedPreset.ptKeywords.length > 0
-        ? matchedPreset.ptKeywords
+      matchedCategory && matchedCategory.ptKeywords.length > 0
+        ? matchedCategory.ptKeywords
         : [categoryName.trim()];
 
     const tasks: Array<Promise<Product[]>> = [];
@@ -550,7 +550,7 @@ export async function searchShopeeProducts(params: {
 
   // Fallback de segurança caso listType: 0 não retorne itens nesta página
   if (merged.length < 10) {
-    const fallbackTasks = PRIORITY_CATEGORY_PRESETS.map((preset) => {
+    const fallbackTasks = STORE_CATEGORIES.filter((c) => c.id !== "variedades-ofertas").map((preset) => {
       const kw = preset.ptKeywords[(page - 1) % preset.ptKeywords.length] || preset.nomePt;
       const shopeePage = Math.floor((page - 1) / Math.max(1, preset.ptKeywords.length)) + 1;
       return fetchShopeeOffers({

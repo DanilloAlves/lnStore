@@ -13,6 +13,10 @@ import {
   isBanggoodConfigured,
   searchBanggoodProducts,
 } from "./banggood-client";
+import {
+  getCategoryDefinitionByName,
+  normalizeToStoreCategory,
+} from "./categories";
 import { getCJProductById, searchCJProducts } from "./cj-client";
 import { getServerConfig } from "./config";
 import {
@@ -53,23 +57,42 @@ export async function getUnifiedCatalog(params: {
   for (const prod of customProducts) {
     if (!seenIds.has(prod.id)) {
       seenIds.add(prod.id);
-      combined.push(prod);
+      const normCat = normalizeToStoreCategory(
+        prod.categoria,
+        prod.titulo,
+        prod.descricaoCurta,
+        prod.fornecedorNome
+      );
+      combined.push(normCat === prod.categoria ? prod : { ...prod, categoria: normCat });
       fontesAtivas.add(prod.fonte);
     }
   }
 
-  // 2. Busca paralela em todas as APIs configuradas e ativas
+  // 2. Busca paralela em todas as bases:
+  //    - Quando há busca digitada (keyword): pesquisa SEM restrições em TODAS as bases configuradas
+  //    - Quando há filtro de categoria: envia palavras-chave equivalentes da categoria para todas as APIs ativas
+  const cleanKeyword = keyword?.trim() || "";
+  const isSearch = cleanKeyword.length > 0;
+  const activeCategory =
+    categoryName && categoryName !== "Todas" ? categoryName.trim() : undefined;
+  const catDef =
+    activeCategory && activeCategory.toLowerCase() !== "variedades & ofertas"
+      ? getCategoryDefinitionByName(activeCategory)
+      : undefined;
+  const ptCategoryKeyword = catDef?.ptKeywords[0];
+  const enCategoryKeyword = catDef?.enKeywords[0];
+
   const perSourceSize = Math.min(80, Math.max(24, size));
   const apiTasks: Array<Promise<{ source: CatalogSource; items: Product[]; error?: string }>> = [];
 
-  if (isShopeeConfigured() && runtime.settings.enableShopeeApi) {
+  if (isShopeeConfigured() && (isSearch || runtime.settings.enableShopeeApi)) {
     apiTasks.push(
       searchShopeeProducts({
-        keyword: keyword || undefined,
-        categoryName: categoryName && categoryName !== "Todas" ? categoryName : undefined,
+        keyword: cleanKeyword || undefined,
+        categoryName: activeCategory,
         page,
         size: perSourceSize,
-        ignoreCurated: page > 1,
+        ignoreCurated: page > 1 || isSearch,
         runtime,
       })
         .then((items) => ({ source: "shopee" as const, items }))
@@ -84,13 +107,13 @@ export async function getUnifiedCatalog(params: {
     );
   }
 
-  if (isAliExpressConfigured() && runtime.settings.enableAliExpressApi) {
+  if (isAliExpressConfigured() && (isSearch || runtime.settings.enableAliExpressApi)) {
     apiTasks.push(
       searchAliExpressProducts({
-        keyword: keyword || undefined,
+        keyword: cleanKeyword || ptCategoryKeyword || undefined,
         page,
         size: perSourceSize,
-        ignoreCurated: page > 1,
+        ignoreCurated: page > 1 || isSearch,
         runtime,
       })
         .then((items) => ({ source: "aliexpress" as const, items }))
@@ -105,13 +128,13 @@ export async function getUnifiedCatalog(params: {
     );
   }
 
-  if (is1688Configured() && runtime.settings.enable1688Api) {
+  if (is1688Configured() && (isSearch || runtime.settings.enable1688Api)) {
     apiTasks.push(
       search1688Products({
-        keyword: keyword || undefined,
+        keyword: cleanKeyword || enCategoryKeyword || undefined,
         page,
         size: perSourceSize,
-        ignoreCurated: page > 1,
+        ignoreCurated: page > 1 || isSearch,
         runtime,
       })
         .then((items) => ({ source: "1688" as const, items }))
@@ -126,13 +149,13 @@ export async function getUnifiedCatalog(params: {
     );
   }
 
-  if (cfg.cjConfigured && runtime.settings.enableCjCatalog) {
+  if (cfg.cjConfigured && (isSearch || runtime.settings.enableCjCatalog)) {
     apiTasks.push(
       searchCJProducts({
-        keyword: keyword || undefined,
+        keyword: cleanKeyword || enCategoryKeyword || undefined,
         page,
         size: perSourceSize,
-        ignoreCurated: page > 1,
+        ignoreCurated: page > 1 || isSearch,
         runtime,
       })
         .then((items) => ({
@@ -150,13 +173,13 @@ export async function getUnifiedCatalog(params: {
     );
   }
 
-  if (isBanggoodConfigured() && runtime.settings.enableBanggoodApi) {
+  if (isBanggoodConfigured() && (isSearch || runtime.settings.enableBanggoodApi)) {
     apiTasks.push(
       searchBanggoodProducts({
-        keyword: keyword || undefined,
+        keyword: cleanKeyword || enCategoryKeyword || undefined,
         page,
         size: perSourceSize,
-        ignoreCurated: page > 1,
+        ignoreCurated: page > 1 || isSearch,
         runtime,
       })
         .then((items) => ({ source: "banggood" as const, items }))
@@ -177,7 +200,13 @@ export async function getUnifiedCatalog(params: {
     for (const prod of res.items) {
       if (!seenIds.has(prod.id)) {
         seenIds.add(prod.id);
-        combined.push(prod);
+        const normCat = normalizeToStoreCategory(
+          prod.categoria,
+          prod.titulo,
+          prod.descricaoCurta,
+          prod.fornecedorNome
+        );
+        combined.push(normCat === prod.categoria ? prod : { ...prod, categoria: normCat });
         fontesAtivas.add(res.source);
       }
     }
@@ -244,18 +273,27 @@ export async function getUnifiedProductById(
   runtime: EffectiveStoreRuntime
 ): Promise<Product | null> {
   const normalized = idOrSku.toLowerCase();
+  const withNormalizedCategory = (prod: Product): Product => {
+    const normCat = normalizeToStoreCategory(
+      prod.categoria,
+      prod.titulo,
+      prod.descricaoCurta,
+      prod.fornecedorNome
+    );
+    return normCat === prod.categoria ? prod : { ...prod, categoria: normCat };
+  };
 
   // 1. Produtos customizados no /admin
   const custom = buildCustomSupplierProducts(runtime).find(
     (p) => p.id.toLowerCase() === normalized || p.sku.toLowerCase() === normalized
   );
-  if (custom) return custom;
+  if (custom) return withNormalizedCategory(custom);
 
   // 2. Produto direto da Shopee Brasil API (SHP-)
   if (normalized.startsWith("shp-") && isShopeeConfigured()) {
     try {
       const prod = await getShopeeProductById(idOrSku, runtime);
-      if (prod) return prod;
+      if (prod) return withNormalizedCategory(prod);
     } catch {
       // continua
     }
@@ -265,7 +303,7 @@ export async function getUnifiedProductById(
   if (normalized.startsWith("ali-") && isAliExpressConfigured()) {
     try {
       const prod = await getAliExpressProductById(idOrSku, runtime);
-      if (prod) return prod;
+      if (prod) return withNormalizedCategory(prod);
     } catch {
       // continua
     }
@@ -275,7 +313,7 @@ export async function getUnifiedProductById(
   if (normalized.startsWith("1688-") && is1688Configured()) {
     try {
       const prod1688 = await get1688ProductById(idOrSku, runtime);
-      if (prod1688) return prod1688;
+      if (prod1688) return withNormalizedCategory(prod1688);
     } catch {
       // continua
     }
@@ -285,18 +323,20 @@ export async function getUnifiedProductById(
   if (normalized.startsWith("bg-") && isBanggoodConfigured()) {
     try {
       const prodBg = await getBanggoodProductById(idOrSku, runtime);
-      if (prodBg) return prodBg;
+      if (prodBg) return withNormalizedCategory(prodBg);
     } catch {
       // continua
     }
   }
 
-  // 6. Produto real na CJ Dropshipping (se catálogo CJ estiver ativo)
+  // 6. Produto real na CJ Dropshipping (se configurado)
   const cfg = getServerConfig();
-  if (cfg.cjConfigured && runtime.settings.enableCjCatalog) {
+  if (cfg.cjConfigured) {
     try {
       const cjProd = await getCJProductById(idOrSku, runtime);
-      if (cjProd) return { ...cjProd, fornecedorNome: "CJ Dropshipping" };
+      if (cjProd) {
+        return withNormalizedCategory({ ...cjProd, fornecedorNome: "CJ Dropshipping" });
+      }
     } catch {
       return null;
     }

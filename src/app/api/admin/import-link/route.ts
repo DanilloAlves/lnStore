@@ -4,6 +4,7 @@ import {
   getAliExpressProductById,
   isAliExpressConfigured,
 } from "@/lib/aliexpress-client";
+import { classifyProductCategory } from "@/lib/categories";
 import { isBlockedProductContent } from "@/lib/content-filter";
 import {
   getShopeeProductById,
@@ -49,49 +50,8 @@ function detectSupplierFromUrl(urlStr: string): DetectedSupplier {
   return "1688";
 }
 
-function guessCategoryFromTitle(title: string): string {
-  const t = title
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-
-  if (/(cilios|sobrancelha|lash|eyelash|eyebrow|pinca|henna|curvex|espelho led|maquiagem)/.test(t)) {
-    return "Cílios & Sobrancelhas";
-  }
-  if (/(unha|manicure|pedicure|esmalte|nail|cabine uv|cabine led|polygel|lixa eletrica)/.test(t)) {
-    return "Unhas & Manicure";
-  }
-  if (/(vestido|macacao|macaquinho|blusa|calca|saia|bolsa|sapato|sandalia|tenis|brinco|colar|pulseira|biquini|conjunto feminino|cropped|jaqueta|casaco|plus size|frente unica|madrinha)/.test(t)) {
-    return "Moda & Acessórios";
-  }
-  if (/(skincare|pele|facial|serum|limpeza de pele|dermaplaning|hidratante|protetor solar|mascara facial|beauty|cosmetic)/.test(t)) {
-    return "Beleza & Skincare";
-  }
-  if (/(\bspa\b|ventosa|massagem|massageador|aromaterapia|difusor|oleo essencial|relaxante|escalda pes)/.test(t)) {
-    return "Bem-Estar & Spa";
-  }
-  if (/(creatina|whey|proteina|suplemento|garrafa termica|academia|treino|elastico|fitness|esporte)/.test(t)) {
-    return "Esporte & Bem-Estar";
-  }
-  if (/(carro|veicular|automotivo|pneu|painel|volante|\bcar\b|vehicle)/.test(t)) {
-    return "Automotivo";
-  }
-  if (/(lavadora|compressor|inflador|parafusadeira|furadeira|ferramenta|garagem|chave)/.test(t)) {
-    return "Ferramentas & Garagem";
-  }
-  if (/(luminaria|\bled\b|lampada|sensor|abajur|\bluz\b)/.test(t)) {
-    return "Iluminação & Smart Home";
-  }
-  if (/(notebook|laptop|usb|hub|teclado|mouse|escritorio|mesa|cabo|suporte celular)/.test(t)) {
-    return "Tech & Escritório";
-  }
-  if (/(processador|alho|azeite|borrifador|seladora|cozinha|panela|faca|liquidificador)/.test(t)) {
-    return "Cozinha Prática";
-  }
-  if (/(\bpet\b|\bpets\b|cachorro|gato|racao|tira pelos|coleira|\bdog\b|\bcat\b)/.test(t)) {
-    return "Pet Shop";
-  }
-  return "Casa & Organização";
+function guessCategoryFromTitle(title: string, descricao?: string): string {
+  return classifyProductCategory({ titulo: title, descricao });
 }
 
 function extractTitleFromSlug(finalUrl: string): string | null {
@@ -499,7 +459,9 @@ export async function POST(req: NextRequest) {
       "";
     const descricao = rawDesc.slice(0, 260);
 
-    const categoria = titulo ? guessCategoryFromTitle(titulo) : "Beleza & Skincare";
+    const categoria = titulo
+      ? guessCategoryFromTitle(titulo, descricao)
+      : "Variedades & Ofertas";
     const faltantes: string[] = [];
     if (!titulo) faltantes.push("título");
     if (!preco) faltantes.push("preço");

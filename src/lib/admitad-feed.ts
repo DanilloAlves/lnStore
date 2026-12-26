@@ -1,3 +1,4 @@
+import { normalizeToStoreCategory } from "./categories";
 import { isBlockedProductContent } from "./content-filter";
 import type { CustomSupplierProduct, EffectiveStoreRuntime } from "./store-settings";
 
@@ -62,51 +63,6 @@ function normalizeCurrency(raw: string): "BRL" | "USD" | "CNY" {
   if (upper.includes("BRL") || upper.includes("R$")) return "BRL";
   if (upper.includes("CNY") || upper.includes("RMB") || upper.includes("¥")) return "CNY";
   return "USD";
-}
-
-function guessCategory(title: string, rawCategory: string, fallback: string): string {
-  const combined = `${title} ${rawCategory}`
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
-
-  if (/(cilios|sobrancelha|lash|eyelash|eyebrow|pinca|henna|curvex|espelho led|maquiagem)/.test(combined)) {
-    return "Cílios & Sobrancelhas";
-  }
-  if (/(unha|manicure|pedicure|esmalte|nail|cabine uv|cabine led|polygel|lixa eletrica)/.test(combined)) {
-    return "Unhas & Manicure";
-  }
-  if (/(skincare|pele|facial|serum|limpeza de pele|dermaplaning|hidratante|protetor solar|mascara facial|beauty|cosmetic)/.test(combined)) {
-    return "Beleza & Skincare";
-  }
-  if (/(spa|ventosa|massagem|massageador|aromaterapia|difusor|oleo essencial|relaxante|escalda pes)/.test(combined)) {
-    return "Bem-Estar & Spa";
-  }
-  if (/(carro|veicular|automotivo|pneu|car |vehicle|auto )/.test(combined)) {
-    return "Automotivo";
-  }
-  if (/(lavadora|compressor|inflador|parafusadeira|furadeira|ferramenta|tool|drill)/.test(combined)) {
-    return "Ferramentas & Garagem";
-  }
-  if (/(luminaria|led|lamp|sensor|light|luz)/.test(combined)) {
-    return "Iluminação & Smart Home";
-  }
-  if (/(notebook|laptop|usb|hub|teclado|mouse|escritorio|keyboard|phone|charger|earbud)/.test(combined)) {
-    return "Tech & Escritório";
-  }
-  if (/(processador|alho|azeite|cozinha|kitchen|cook|blender|coffee)/.test(combined)) {
-    return "Cozinha Prática";
-  }
-  if (/(pet|cachorro|gato|dog|cat|grooming)/.test(combined)) {
-    return "Pet Shop";
-  }
-  if (/(garrafa|academia|treino|fitness|sport|camping|gym)/.test(combined)) {
-    return "Esporte & Bem-Estar";
-  }
-  if (/(organizador|storage|organizer|home|casa|garden|decor)/.test(combined)) {
-    return "Casa & Organização";
-  }
-  return fallback || "Beleza & Skincare";
 }
 
 function estimateBrl(
@@ -238,7 +194,12 @@ function buildFilteredProduct(
       fornecedorLabel: lojaClean,
       sku: `ADM-${cleanId}`.toUpperCase().slice(0, 36),
       titulo,
-      categoria: guessCategory(titulo, raw.categoriaRaw, opts.categoriaPadrao || ""),
+      categoria: normalizeToStoreCategory(
+        opts.categoriaPadrao?.trim() || raw.categoriaRaw,
+        titulo,
+        raw.descricao,
+        lojaClean
+      ),
       descricao:
         raw.descricao.slice(0, 350) ||
         "Produto selecionado pela curadoria LNStore com preço promocional verificado.",

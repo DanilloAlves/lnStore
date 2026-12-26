@@ -1,11 +1,34 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getUnifiedCatalog } from "@/lib/catalog";
 import { getServerConfig } from "@/lib/config";
+import { isBlockedProductContent } from "@/lib/content-filter";
 import {
   getEffectiveStoreRuntime,
   getPublicPaymentOptions,
 } from "@/lib/store-settings";
 import type { Product } from "@/lib/types";
+
+function normalizeSearchText(text: string): string {
+  return String(text || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function matchesSearchTokens(product: Product, query: string): boolean {
+  const normQuery = normalizeSearchText(query);
+  if (!normQuery) return true;
+  const tokens = normQuery.split(" ").filter((t) => t.length >= 2);
+  if (tokens.length === 0) return true;
+
+  const haystack = normalizeSearchText(
+    `${product.titulo} ${product.descricaoCurta} ${product.categoria} ${product.sku} ${product.fornecedorNome || ""}`
+  );
+  return tokens.every((token) => haystack.includes(token));
+}
 
 function filterAndSortProducts(
   products: Product[],
@@ -21,14 +44,11 @@ function filterAndSortProducts(
   }
 
   if (query) {
-    const q = query.toLowerCase();
-    result = result.filter(
-      (p) =>
-        p.titulo.toLowerCase().includes(q) ||
-        p.descricaoCurta.toLowerCase().includes(q) ||
-        p.categoria.toLowerCase().includes(q) ||
-        p.sku.toLowerCase().includes(q) ||
-        (p.fornecedorNome || "").toLowerCase().includes(q)
+    // Na busca livre, os produtos das APIs já vieram pesquisados diretamente nas bases
+    // dos fornecedores sem restrição; filtramos por tokens sem acento apenas os manuais
+    // (pois todos os manuais entram na página 1).
+    result = result.filter((p) =>
+      p.manualCurated ? matchesSearchTokens(p, query) : true
     );
   }
 
@@ -59,6 +79,24 @@ export async function GET(req: NextRequest) {
 
   const cfg = getServerConfig();
   const runtime = await getEffectiveStoreRuntime();
+
+  // Única restrição permanente na busca: bloqueio de conteúdo sexual/adulto
+  if (query && isBlockedProductContent([query], runtime.settings.blockedKeywords)) {
+    return NextResponse.json({
+      fonte: "shopee",
+      fontesAtivas: [],
+      cjConfigurada: cfg.cjConfigured,
+      total: 0,
+      totalCatalogo: 0,
+      categorias: [],
+      categoriaContagens: {},
+      cotacaoUsdBrl: runtime.exchangeRate.cotacaoEfetiva,
+      exchangeRate: runtime.exchangeRate,
+      paymentOptions: getPublicPaymentOptions(runtime),
+      produtos: [],
+    });
+  }
+
   const catalog = await getUnifiedCatalog({
     runtime,
     keyword: query || undefined,
