@@ -194,7 +194,6 @@ function mapAliExpressItemToProduct(
     prazoEntrega: "10 a 20 dias corridos",
     avaliacao,
     totalAvaliacoes: Number(raw.lastest_volume || 64) || 64,
-    badge: "Curadoria LN",
     fonte: "aliexpress",
     fornecedorNome: "AliExpress",
     fornecedorUrl: String(raw.product_detail_url || linkAfiliado || "") || undefined,

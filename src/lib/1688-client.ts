@@ -158,7 +158,6 @@ function map1688ItemToProduct(
     prazoEntrega: "15 a 28 dias corridos",
     avaliacao: 4.8,
     totalAvaliacoes: Number(raw.sale_count ?? 38) > 0 ? Math.min(250, Number(raw.sale_count ?? 38)) : 38,
-    badge: "Curadoria LN",
     fonte: "1688",
     fornecedorNome: "1688.com",
     fornecedorUrl,

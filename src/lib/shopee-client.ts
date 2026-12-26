@@ -252,7 +252,6 @@ function mapShopeeNodeToProduct(
     avaliacao: Number(node.ratingStar) > 0 ? Number(node.ratingStar) : 4.9,
     totalAvaliacoes: Number(node.sales) > 0 ? Number(node.sales) : 85,
     vendas: Number(node.sales) > 0 ? Number(node.sales) : 0,
-    badge: "Curadoria LN",
     fonte: "shopee",
     fornecedorNome: "Shopee Brasil",
     fornecedorUrl: node.productLink || linkAfiliado,

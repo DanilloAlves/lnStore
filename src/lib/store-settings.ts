@@ -793,7 +793,6 @@ export function buildCustomSupplierProducts(runtime: EffectiveStoreRuntime): Pro
         totalAvaliacoes: 28,
         manualCurated: true,
         destaque: true,
-        badge: "Curadoria LN",
         fonte: item.fonte,
         fornecedorNome,
         fornecedorUrl: item.fornecedorUrl || undefined,

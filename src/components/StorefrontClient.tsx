@@ -603,11 +603,6 @@ export function StorefrontClient({
                       loading="lazy"
                       className="max-h-full max-w-full object-contain transition duration-300 group-hover:scale-[1.03]"
                     />
-                    {product.badge && (
-                      <span className="absolute left-3 top-3 rounded-full bg-[#3b2117]/90 px-2.5 py-1 text-[11px] font-bold text-[#fdf8f5] backdrop-blur">
-                        {product.badge}
-                      </span>
-                    )}
                     {descontoPercent > 5 && (
                       <span className="absolute right-3 top-3 rounded-full bg-gradient-to-r from-[#c48d53] to-[#a67038] px-2.5 py-1 text-[11px] font-extrabold text-white shadow-xs">
                         -{descontoPercent}%

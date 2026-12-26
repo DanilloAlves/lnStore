@@ -425,7 +425,6 @@ function mapBanggoodItemToProduct(
     prazoEntrega: "14 a 28 dias corridos",
     avaliacao: 4.8,
     totalAvaliacoes: 34,
-    badge: "Curadoria LN",
     fonte: "banggood",
     fornecedorNome: "Banggood",
     fornecedorUrl: fornecedorUrl || undefined,
