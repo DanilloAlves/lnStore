@@ -24,6 +24,7 @@ import {
   X,
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
+import { PRIORITY_CATEGORY_PRESETS } from "@/lib/content-filter";
 import type { CatalogSource, Product, PublicPaymentOptions } from "@/lib/types";
 import { criarLinkWhatsAppStudio, formatarBRL } from "@/lib/validators";
 
@@ -84,10 +85,16 @@ export function StorefrontClient({
   const hasLiveApi = initialFontesAtivas.some((f) => f !== "demo");
 
   const categorias = useMemo(() => {
-    const unique = Object.keys(categoryCounts).sort((a, b) =>
-      a.localeCompare(b, "pt-BR")
+    const presetNames = PRIORITY_CATEGORY_PRESETS.map((p) => p.nomePt);
+    const dynamicNames = Object.keys(categoryCounts);
+    const merged = Array.from(new Set([...dynamicNames, ...presetNames])).sort(
+      (a, b) => {
+        const countDiff = (categoryCounts[b] ?? 0) - (categoryCounts[a] ?? 0);
+        if (countDiff !== 0) return countDiff;
+        return a.localeCompare(b, "pt-BR");
+      }
     );
-    return ["Todas", ...unique];
+    return ["Todas", ...merged];
   }, [categoryCounts]);
 
   const handleSearchChange = (value: string) => {
@@ -124,15 +131,17 @@ export function StorefrontClient({
         if (selectedCategory !== "Todas") params.set("categoria", selectedCategory);
         params.set("sort", sortBy);
         params.set("page", "1");
-        params.set("size", "24");
+        params.set("size", "48");
         const resp = await fetch(`/api/produtos?${params.toString()}`);
         if (resp.ok) {
           const data = await resp.json();
           const fetched: Product[] = data.produtos || [];
           setProducts(fetched);
           setPage(1);
-          setHasMore(fetched.length >= 12);
+          setHasMore(fetched.length >= 4);
           if (
+            selectedCategory === "Todas" &&
+            searchTerm.trim() === "" &&
             data.categoriaContagens &&
             typeof data.categoriaContagens === "object" &&
             Object.keys(data.categoriaContagens).length > 0
@@ -160,20 +169,21 @@ export function StorefrontClient({
       if (selectedCategory !== "Todas") params.set("categoria", selectedCategory);
       params.set("sort", sortBy);
       params.set("page", String(nextPage));
-      params.set("size", "24");
+      params.set("size", "48");
       const resp = await fetch(`/api/produtos?${params.toString()}`);
       if (resp.ok) {
         const data = await resp.json();
         const incoming: Product[] = data.produtos || [];
-        let addedCount = 0;
-        setProducts((prev) => {
-          const existingIds = new Set(prev.map((p) => p.id));
-          const fresh = incoming.filter((p) => !existingIds.has(p.id));
-          addedCount = fresh.length;
-          return [...prev, ...fresh];
-        });
+        const existingIds = new Set(products.map((p) => p.id));
+        const fresh = incoming.filter((p) => !existingIds.has(p.id));
+        if (fresh.length > 0) {
+          setProducts((prev) => {
+            const prevIds = new Set(prev.map((p) => p.id));
+            return [...prev, ...fresh.filter((p) => !prevIds.has(p.id))];
+          });
+        }
         setPage(nextPage);
-        if (incoming.length === 0 || addedCount === 0) {
+        if (incoming.length === 0) {
           setHasMore(false);
         }
       }
@@ -445,7 +455,9 @@ export function StorefrontClient({
                       <option key={cat} value={cat}>
                         {cat === "Todas"
                           ? `Todas as categorias (${count})`
-                          : `${cat} (${count})`}
+                          : count > 0
+                            ? `${cat} (${count})`
+                            : cat}
                       </option>
                     );
                   })}
@@ -486,15 +498,17 @@ export function StorefrontClient({
                   }`}
                 >
                   <span>{cat}</span>
-                  <span
-                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
-                      active
-                        ? "bg-white/20 text-[#f5dec9]"
-                        : "bg-white/80 text-[#8c634f]"
-                    }`}
-                  >
-                    {count}
-                  </span>
+                  {count > 0 && (
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                        active
+                          ? "bg-white/20 text-[#f5dec9]"
+                          : "bg-white/80 text-[#8c634f]"
+                      }`}
+                    >
+                      {count}
+                    </span>
+                  )}
                 </button>
               );
             })}

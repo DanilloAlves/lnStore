@@ -36,10 +36,11 @@ export interface UnifiedCatalogResult {
 export async function getUnifiedCatalog(params: {
   runtime: EffectiveStoreRuntime;
   keyword?: string;
+  categoryName?: string;
   page?: number;
   size?: number;
 }): Promise<UnifiedCatalogResult> {
-  const { runtime, keyword, page = 1, size = 24 } = params;
+  const { runtime, keyword, categoryName, page = 1, size = 48 } = params;
   const cfg = getServerConfig();
 
   const customProducts = page === 1 ? buildCustomSupplierProducts(runtime) : [];
@@ -58,13 +59,14 @@ export async function getUnifiedCatalog(params: {
   }
 
   // 2. Busca paralela em todas as APIs configuradas e ativas
-  const perSourceSize = Math.min(36, Math.max(16, size));
+  const perSourceSize = Math.min(80, Math.max(24, size));
   const apiTasks: Array<Promise<{ source: CatalogSource; items: Product[]; error?: string }>> = [];
 
   if (isShopeeConfigured() && runtime.settings.enableShopeeApi) {
     apiTasks.push(
       searchShopeeProducts({
         keyword: keyword || undefined,
+        categoryName: categoryName && categoryName !== "Todas" ? categoryName : undefined,
         page,
         size: perSourceSize,
         ignoreCurated: page > 1,
@@ -183,38 +185,35 @@ export async function getUnifiedCatalog(params: {
 
   // 3. Sem fallback demo: exibe apenas produtos reais cadastrados ou vindos das APIs ativas
 
-  // 4. Produtos cadastrados manualmente no /admin SEMPRE ficam nas primeiras posições!
-  // Em seguida vêm os produtos curados via API e, por fim, os produtos automáticos das APIs.
+  // 4. Regra oficial de ordenação da vitrine (sem filtros e dentro de cada categoria):
+  //    1º Produtos cadastrados manualmente no /admin (mantendo a ordem do painel)
+  //    2º Produtos com maior % de comissão
+  //    3º Produtos mais vendidos
   if (combined.length > 1) {
     const manualOrderMap = new Map<string, number>();
     customProducts.forEach((p, idx) => manualOrderMap.set(p.id, idx));
 
-    const curatedApiSet = new Set([
-      ...runtime.settings.cjCuratedPids,
-      ...runtime.settings.curatedShopeeIds,
-      ...runtime.settings.curatedAliExpressIds,
-      ...runtime.settings.curated1688Ids,
-      ...runtime.settings.curatedBanggoodIds,
-    ]);
-
     combined.sort((a, b) => {
       const aManualIdx = manualOrderMap.get(a.id);
       const bManualIdx = manualOrderMap.get(b.id);
-      const aIsManual = aManualIdx !== undefined;
-      const bIsManual = bManualIdx !== undefined;
+      const aIsManual = aManualIdx !== undefined || Boolean(a.manualCurated);
+      const bIsManual = bManualIdx !== undefined || Boolean(b.manualCurated);
 
-      if (aIsManual && bIsManual) return aManualIdx - bManualIdx;
+      if (aIsManual && bIsManual) {
+        return (aManualIdx ?? 9999) - (bManualIdx ?? 9999);
+      }
       if (aIsManual) return -1;
       if (bIsManual) return 1;
 
-      const aCurated = curatedApiSet.has(a.pid) || curatedApiSet.has(a.id) ? 0 : 1;
-      const bCurated = curatedApiSet.has(b.pid) || curatedApiSet.has(b.id) ? 0 : 1;
-      if (aCurated !== bCurated) return aCurated - bCurated;
+      const aComm = a.comissaoEstimadaPercent ?? 0;
+      const bComm = b.comissaoEstimadaPercent ?? 0;
+      if (bComm !== aComm) return bComm - aComm;
 
-      if (runtime.settings.prioritizeChinaLowCost) {
-        return a.precoBrl - b.precoBrl;
-      }
-      return 0;
+      const aSales = a.vendas ?? a.totalAvaliacoes ?? 0;
+      const bSales = b.vendas ?? b.totalAvaliacoes ?? 0;
+      if (bSales !== aSales) return bSales - aSales;
+
+      return b.avaliacao - a.avaliacao;
     });
   }
 

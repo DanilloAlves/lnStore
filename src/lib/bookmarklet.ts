@@ -77,41 +77,44 @@ export function guessBeautyOrStoreCategory(title: string): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "");
 
-  if (/(cilios|sobrancelha|lash|eyelash|eyebrow|pinca|henna|curvex|espelho led|maquiagem)/.test(t)) {
+  if (/(cilios|sobrancelha|lash|eyelash|eyebrow|pinca|henna|curvex|espelho led|maquiagem|delineador|rimel|paleta)/.test(t)) {
     return "Cílios & Sobrancelhas";
   }
-  if (/(unha|manicure|pedicure|esmalte|nail|cabine uv|cabine led|polygel|lixa eletrica)/.test(t)) {
+  if (/(unha|manicure|pedicure|esmalte|nail|cabine uv|cabine led|polygel|lixa eletrica|cuticula)/.test(t)) {
     return "Unhas & Manicure";
   }
-  if (/(vestido|macacao|macaquinho|blusa|calca|saia|bolsa|sapato|sandalia|tenis|brinco|colar|pulseira|biquini|conjunto feminino|cropped|jaqueta|casaco|plus size|frente unica|madrinha)/.test(t)) {
+  if (/(vestido|macacao|macaquinho|blusa|camisa|camiseta|calca|saia|short|bermuda|bolsa|mochila|carteira|sapato|sandalia|tenis|chinelo|bota|brinco|colar|pulseira|anel|oculos|biquini|conjunto feminino|cropped|jaqueta|casaco|moletom|plus size|frente unica|madrinha|roupa|meia|bone)/.test(t)) {
     return "Moda & Acessórios";
   }
-  if (/(skincare|pele|facial|serum|limpeza de pele|dermaplaning|hidratante|protetor solar|mascara facial|beauty|cosmetic|creme|shampoo|cabelo|perfume|batom|gloss)/.test(t)) {
+  if (/(skincare|pele|facial|serum|limpeza de pele|dermaplaning|hidratante|protetor solar|mascara facial|beauty|cosmetic|creme|shampoo|condicionador|cabelo|chapinha|secador|escova secadora|perfume|batom|gloss|base liquida|po compacto|blush|depilador)/.test(t)) {
     return "Beleza & Skincare";
   }
-  if (/(\bspa\b|ventosa|massagem|massageador|aromaterapia|difusor|oleo essencial|relaxante|escalda pes)/.test(t)) {
+  if (/(\bspa\b|ventosa|massagem|massageador|aromaterapia|difusor|oleo essencial|relaxante|escalda pes|pistola massageadora)/.test(t)) {
     return "Bem-Estar & Spa";
   }
-  if (/(creatina|whey|proteina|suplemento|academia|treino|fitness|esporte|garrafa termica)/.test(t)) {
+  if (/(creatina|whey|proteina|suplemento|academia|treino|fitness|esporte|musculacao|halter|colchonete|corda pular|bicicleta|corrida|garrafa academia|squeeze)/.test(t)) {
     return "Esporte & Bem-Estar";
   }
-  if (/(carro|veicular|automotivo|pneu|painel|volante|\bcar\b|vehicle)/.test(t)) {
+  if (/(carro|veicular|automotivo|moto|capacete|pneu|painel|volante|\bcar\b|vehicle|farol)/.test(t)) {
     return "Automotivo";
   }
-  if (/(lavadora|compressor|inflador|parafusadeira|furadeira|ferramenta|garagem|chave)/.test(t)) {
+  if (/(lavadora|compressor|inflador|parafusadeira|furadeira|ferramenta|garagem|chave|alicate|serra|martelo|trena)/.test(t)) {
     return "Ferramentas & Garagem";
   }
-  if (/(luminaria|\bled\b|lampada|sensor|abajur|\bluz\b)/.test(t)) {
+  if (/(luminaria|\bled\b|lampada|sensor|abajur|\bluz\b|ring light|fita led|refletor|lanterna)/.test(t)) {
     return "Iluminação & Smart Home";
   }
-  if (/(notebook|laptop|usb|hub|teclado|mouse|escritorio|mesa|cabo|suporte celular|fone|relogio)/.test(t)) {
+  if (/(notebook|laptop|celular|smartphone|iphone|samsung|xiaomi|tablet|usb|hub|teclado|mouse|escritorio|mesa|cabo|carregador|power bank|suporte celular|fone|bluetooth|caixa de som|smartwatch|relogio inteligente|headset|microfone|webcam|impressora|tv box|roteador|ssd|pendrive|gamer)/.test(t)) {
     return "Tech & Escritório";
   }
-  if (/(processador|alho|azeite|borrifador|seladora|cozinha|panela|faca|liquidificador)/.test(t)) {
+  if (/(processador|alho|azeite|borrifador|seladora|cozinha|panela|frigideira|faca|liquidificador|air fryer|airfryer|cafeteira|chaleira|batedeira|copo termico|garrafa termica|marmita|pote hermetico|talher|escorredor|sanduicheira)/.test(t)) {
     return "Cozinha Prática";
   }
-  if (/(\bpet\b|\bpets\b|cachorro|gato|racao|tira pelos|coleira|\bdog\b|\bcat\b)/.test(t)) {
+  if (/(\bpet\b|\bpets\b|cachorro|gato|racao|tira pelos|coleira|arranhador|comedouro|\bdog\b|\bcat\b)/.test(t)) {
     return "Pet Shop";
   }
-  return "Casa & Organização";
+  if (/(organizador|caixa organizadora|cabide|prateleira|cesto|tapete|cortina|lencol|edredom|travesseiro|toalha|banheiro|limpeza|mop|aspirador|varal|decoracao|vaso|espelho|almofada)/.test(t)) {
+    return "Casa & Organização";
+  }
+  return "Variedades & Ofertas";
 }

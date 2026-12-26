@@ -791,6 +791,7 @@ export function buildCustomSupplierProducts(runtime: EffectiveStoreRuntime): Pro
         prazoEntrega: item.prazoEntrega,
         avaliacao: 4.9,
         totalAvaliacoes: 28,
+        manualCurated: true,
         destaque: true,
         badge: "Curadoria LN",
         fonte: item.fonte,

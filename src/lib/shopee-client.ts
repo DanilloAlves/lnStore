@@ -1,6 +1,9 @@
 import crypto from "crypto";
 import { guessBeautyOrStoreCategory } from "./bookmarklet";
-import { getPresetById, isBlockedProductContent } from "./content-filter";
+import {
+  isBlockedProductContent,
+  PRIORITY_CATEGORY_PRESETS,
+} from "./content-filter";
 import { arredondarPsicologico } from "./pricing";
 import type { EffectiveStoreRuntime } from "./store-settings";
 import type { PricingBreakdown, Product, ProductVariant } from "./types";
@@ -245,6 +248,7 @@ function mapShopeeNodeToProduct(
     prazoEntrega: "5 a 14 dias úteis",
     avaliacao: Number(node.ratingStar) > 0 ? Number(node.ratingStar) : 4.9,
     totalAvaliacoes: Number(node.sales) > 0 ? Number(node.sales) : 85,
+    vendas: Number(node.sales) > 0 ? Number(node.sales) : 0,
     badge: "Curadoria LN",
     fonte: "shopee",
     fornecedorNome: "Shopee Brasil",
@@ -259,62 +263,94 @@ function mapShopeeNodeToProduct(
   };
 }
 
-async function fetchShopeeByKeyword(params: {
-  keyword: string;
+function sortByCommissionThenSales(products: Product[]): Product[] {
+  return products.sort((a, b) => {
+    const aComm = a.comissaoEstimadaPercent ?? 0;
+    const bComm = b.comissaoEstimadaPercent ?? 0;
+    if (bComm !== aComm) return bComm - aComm;
+
+    const aSales = a.vendas ?? a.totalAvaliacoes ?? 0;
+    const bSales = b.vendas ?? b.totalAvaliacoes ?? 0;
+    if (bSales !== aSales) return bSales - aSales;
+
+    return b.avaliacao - a.avaliacao;
+  });
+}
+
+async function fetchShopeeOffers(params: {
+  keyword?: string;
+  sortType: 2 | 5;
   page: number;
   limit: number;
   runtime: EffectiveStoreRuntime;
   forcedCategoryPt?: string;
 }): Promise<Product[]> {
-  const query = `
-    query ProductOfferV2($keyword: String, $page: Int, $limit: Int) {
-      productOfferV2(keyword: $keyword, sortType: 2, page: $page, limit: $limit) {
-        nodes {
-          itemId
-          productName
-          imageUrl
-          priceMin
-          priceMax
-          priceDiscountRate
-          productLink
-          offerLink
-          commissionRate
-          ratingStar
-          sales
-          shopName
+  const hasKeyword = Boolean(params.keyword?.trim());
+  const query = hasKeyword
+    ? `
+      query ProductOfferV2Keyword($keyword: String, $sortType: Int, $page: Int, $limit: Int) {
+        productOfferV2(keyword: $keyword, sortType: $sortType, page: $page, limit: $limit) {
+          nodes {
+            itemId
+            productName
+            imageUrl
+            priceMin
+            priceMax
+            priceDiscountRate
+            productLink
+            offerLink
+            commissionRate
+            ratingStar
+            sales
+            shopName
+          }
         }
       }
-    }
-  `;
+    `
+    : `
+      query ProductOfferV2All($sortType: Int, $page: Int, $limit: Int) {
+        productOfferV2(listType: 0, sortType: $sortType, page: $page, limit: $limit) {
+          nodes {
+            itemId
+            productName
+            imageUrl
+            priceMin
+            priceMax
+            priceDiscountRate
+            productLink
+            offerLink
+            commissionRate
+            ratingStar
+            sales
+            shopName
+          }
+        }
+      }
+    `;
+
+  const variables: Record<string, unknown> = {
+    sortType: params.sortType,
+    page: Math.max(1, params.page),
+    limit: Math.min(Math.max(1, params.limit), 50),
+  };
+  if (hasKeyword) {
+    variables.keyword = params.keyword!.trim();
+  }
 
   const data = await shopeeGraphqlFetch<{
     productOfferV2?: { nodes?: ShopeeNode[] };
-  }>(query, {
-    keyword: params.keyword.trim(),
-    page: Math.max(1, params.page),
-    limit: Math.min(params.limit, 24),
-  });
+  }>(query, variables);
 
   const nodes = data?.productOfferV2?.nodes || [];
   const extraBlocked = params.runtime.settings.blockedKeywords || [];
-  const maxCostBrl =
-    params.runtime.settings.maxSourceCostUsd > 0
-      ? params.runtime.settings.maxSourceCostUsd * params.runtime.exchangeRate.cotacaoEfetiva
-      : 0;
 
-  const mapped = nodes
+  // Sem restrição de preço nem de nicho: apenas filtro permanente contra conteúdo sexual/adulto
+  return nodes
     .filter((n) => {
       if (!n.itemId || !n.productName) return false;
       return !isBlockedProductContent([n.productName, n.shopName], extraBlocked);
     })
-    .map((n) => mapShopeeNodeToProduct(n, params.runtime, params.forcedCategoryPt))
-    .filter((p) => (maxCostBrl > 0 ? (p.custoOriginal || p.precoBrl) <= maxCostBrl : true));
-
-  if (params.runtime.settings.prioritizeChinaLowCost) {
-    mapped.sort((a, b) => a.precoBrl - b.precoBrl);
-  }
-
-  return mapped;
+    .map((n) => mapShopeeNodeToProduct(n, params.runtime, params.forcedCategoryPt));
 }
 
 export async function getShopeeProductById(
@@ -360,6 +396,7 @@ export async function getShopeeProductById(
 
 export async function searchShopeeProducts(params: {
   keyword?: string;
+  categoryName?: string;
   page?: number;
   size?: number;
   ignoreCurated?: boolean;
@@ -367,68 +404,172 @@ export async function searchShopeeProducts(params: {
 }): Promise<Product[]> {
   if (!isShopeeConfigured()) return [];
 
-  const { runtime, keyword, page = 1, size = 12, ignoreCurated = false } = params;
+  const {
+    runtime,
+    keyword,
+    categoryName,
+    page = 1,
+    size = 48,
+    ignoreCurated = false,
+  } = params;
   const extraBlocked = runtime.settings.blockedKeywords || [];
 
-  if (keyword?.trim()) {
-    if (isBlockedProductContent([keyword], extraBlocked)) return [];
-    return fetchShopeeByKeyword({
-      keyword: keyword.trim(),
-      page,
-      limit: size,
-      runtime,
-    });
-  }
-
-  const combined: Product[] = [];
-  const seen = new Set<string>();
-
-  const curatedIds = runtime.settings.curatedShopeeIds || [];
-  if (!ignoreCurated && curatedIds.length > 0) {
-    const settled = await Promise.allSettled(
-      curatedIds.map((id) => getShopeeProductById(id, runtime))
-    );
-    for (const res of settled) {
-      if (res.status === "fulfilled" && res.value && !seen.has(res.value.id)) {
-        seen.add(res.value.id);
-        combined.push({ ...res.value, destaque: true });
-      }
-    }
-    if (runtime.settings.curatedOnlyMode && combined.length > 0) {
-      return combined;
-    }
-  }
-
-  const priorityIds = runtime.settings.priorityCategories;
-  if (priorityIds.length > 0) {
-    const perCat = Math.max(3, Math.ceil(size / priorityIds.length));
-    const settled = await Promise.allSettled(
-      priorityIds.map(async (catId) => {
-        const preset = getPresetById(catId);
-        if (!preset) return [];
-        const kw = preset.ptKeywords[0] || preset.nomePt;
-        const found = await fetchShopeeByKeyword({
-          keyword: kw,
-          page,
-          limit: perCat + 3,
-          runtime,
-          forcedCategoryPt: preset.nomePt,
-        });
-        return found.slice(0, perCat);
-      })
-    );
-
-    for (const res of settled) {
-      if (res.status === "fulfilled") {
-        for (const prod of res.value) {
-          if (!seen.has(prod.id)) {
-            seen.add(prod.id);
-            combined.push(prod);
-          }
+  const collectUnique = (lists: Product[][]): Product[] => {
+    const seen = new Set<string>();
+    const out: Product[] = [];
+    for (const list of lists) {
+      for (const prod of list) {
+        if (!seen.has(prod.id)) {
+          seen.add(prod.id);
+          out.push(prod);
         }
       }
     }
+    return out;
+  };
+
+  // 1. Busca por palavra-chave digitada pelo cliente ou gestor:
+  //    traz os de maior comissão (sortType: 5) + mais vendidos (sortType: 2)
+  if (keyword?.trim()) {
+    if (isBlockedProductContent([keyword], extraBlocked)) return [];
+    const settled = await Promise.allSettled([
+      fetchShopeeOffers({
+        keyword: keyword.trim(),
+        sortType: 5,
+        page,
+        limit: Math.min(50, Math.max(size, 30)),
+        runtime,
+      }),
+      fetchShopeeOffers({
+        keyword: keyword.trim(),
+        sortType: 2,
+        page,
+        limit: Math.min(50, Math.max(size, 30)),
+        runtime,
+      }),
+    ]);
+    const merged = collectUnique(
+      settled
+        .filter((r): r is PromiseFulfilledResult<Product[]> => r.status === "fulfilled")
+        .map((r) => r.value)
+    );
+    return sortByCommissionThenSales(merged);
   }
 
-  return combined.slice(0, Math.max(size, curatedIds.length));
+  // 2. Filtro por categoria específica na vitrine:
+  //    busca direto na Shopee todas as palavras-chave da categoria (maior comissão + mais vendidos)
+  if (
+    categoryName &&
+    categoryName !== "Todas" &&
+    categoryName.toLowerCase() !== "variedades & ofertas"
+  ) {
+    const normalizedTarget = categoryName.trim().toLowerCase();
+    const matchedPreset = PRIORITY_CATEGORY_PRESETS.find(
+      (p) => p.nomePt.toLowerCase() === normalizedTarget
+    );
+    const keywords =
+      matchedPreset && matchedPreset.ptKeywords.length > 0
+        ? matchedPreset.ptKeywords
+        : [categoryName.trim()];
+
+    const tasks: Array<Promise<Product[]>> = [];
+    for (const kw of keywords) {
+      tasks.push(
+        fetchShopeeOffers({
+          keyword: kw,
+          sortType: 5,
+          page,
+          limit: 24,
+          runtime,
+          forcedCategoryPt: categoryName,
+        })
+      );
+      tasks.push(
+        fetchShopeeOffers({
+          keyword: kw,
+          sortType: 2,
+          page,
+          limit: 24,
+          runtime,
+          forcedCategoryPt: categoryName,
+        })
+      );
+    }
+
+    const settled = await Promise.allSettled(tasks);
+    const merged = collectUnique(
+      settled
+        .filter((r): r is PromiseFulfilledResult<Product[]> => r.status === "fulfilled")
+        .map((r) => r.value)
+    );
+    return sortByCommissionThenSales(merged);
+  }
+
+  // 3. Vitrine geral SEM restrição de nicho nem preço (apenas bloqueio de conteúdo sexual):
+  //    consulta o catálogo aberto da Shopee Brasil ordenado por maior % comissão (5) + mais vendidos (2)
+  const lists: Product[][] = [];
+
+  const curatedIds = runtime.settings.curatedShopeeIds || [];
+  if (!ignoreCurated && curatedIds.length > 0) {
+    const settledCurated = await Promise.allSettled(
+      curatedIds.map((id) => getShopeeProductById(id, runtime))
+    );
+    const curatedProds = settledCurated
+      .filter((r): r is PromiseFulfilledResult<Product | null> => r.status === "fulfilled")
+      .map((r) => r.value)
+      .filter((p): p is Product => Boolean(p))
+      .map((p) => ({ ...p, destaque: true }));
+    if (curatedProds.length > 0) lists.push(curatedProds);
+    if (runtime.settings.curatedOnlyMode && curatedProds.length > 0) {
+      return sortByCommissionThenSales(curatedProds);
+    }
+  }
+
+  const openFeed = await Promise.allSettled([
+    fetchShopeeOffers({
+      sortType: 5,
+      page,
+      limit: 50,
+      runtime,
+    }),
+    fetchShopeeOffers({
+      sortType: 2,
+      page,
+      limit: 50,
+      runtime,
+    }),
+  ]);
+
+  for (const res of openFeed) {
+    if (res.status === "fulfilled" && res.value.length > 0) {
+      lists.push(res.value);
+    }
+  }
+
+  let merged = collectUnique(lists);
+
+  // Fallback de segurança caso listType: 0 não retorne itens nesta página
+  if (merged.length < 10) {
+    const fallbackTasks = PRIORITY_CATEGORY_PRESETS.map((preset) => {
+      const kw = preset.ptKeywords[(page - 1) % preset.ptKeywords.length] || preset.nomePt;
+      const shopeePage = Math.floor((page - 1) / Math.max(1, preset.ptKeywords.length)) + 1;
+      return fetchShopeeOffers({
+        keyword: kw,
+        sortType: 5,
+        page: shopeePage,
+        limit: 12,
+        runtime,
+        forcedCategoryPt: preset.nomePt,
+      });
+    });
+    const fallbackSettled = await Promise.allSettled(fallbackTasks);
+    merged = collectUnique([
+      merged,
+      ...fallbackSettled
+        .filter((r): r is PromiseFulfilledResult<Product[]> => r.status === "fulfilled")
+        .map((r) => r.value),
+    ]);
+  }
+
+  return sortByCommissionThenSales(merged).slice(0, Math.max(size, 48));
 }

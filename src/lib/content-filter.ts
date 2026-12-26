@@ -98,7 +98,7 @@ export const PRIORITY_CATEGORY_PRESETS: PriorityCategoryPreset[] = [
   },
   {
     id: "esporte-bem-estar",
-    nomePt: "Esporte & Fitness",
+    nomePt: "Esporte & Bem-Estar",
     descricao: "Garrafas térmicas, faixas elásticas e acessórios fitness",
     cjKeywords: ["insulated water bottle", "resistance bands fitness", "jump rope digital"],
     ptKeywords: ["garrafa termica inox academia", "kit elastico treino", "pistola massageadora"],

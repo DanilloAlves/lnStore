@@ -52,6 +52,8 @@ export interface Product {
   prazoEntrega: string;
   avaliacao: number;
   totalAvaliacoes: number;
+  vendas?: number;
+  manualCurated?: boolean;
   destaque?: boolean;
   badge?: string;
   fonte: CatalogSource;

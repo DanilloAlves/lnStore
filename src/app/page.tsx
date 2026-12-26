@@ -11,7 +11,7 @@ export const dynamic = "force-dynamic";
 export default async function HomePage() {
   const cfg = getServerConfig();
   const runtime = await getEffectiveStoreRuntime();
-  const catalog = await getUnifiedCatalog({ runtime, page: 1, size: 24 });
+  const catalog = await getUnifiedCatalog({ runtime, page: 1, size: 48 });
   const paymentOptions = getPublicPaymentOptions(runtime);
 
   return (
