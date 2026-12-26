@@ -15,6 +15,9 @@ import {
   CreditCard,
   DollarSign,
   ExternalLink,
+  Eye,
+  EyeOff,
+  Filter,
   Globe,
   HardDrive,
   Layers,
@@ -23,6 +26,7 @@ import {
   Lock,
   LogOut,
   PackagePlus,
+  Pencil,
   Plus,
   RefreshCw,
   Save,
@@ -173,6 +177,21 @@ export function AdminDashboardClient({
   const [newSupplierDesc, setNewSupplierDesc] = useState("");
   const [newSupplierAffiliate, setNewSupplierAffiliate] = useState(true);
 
+  // Filtros e edição dos anúncios publicados na vitrine
+  const publishedListRef = useRef<HTMLDivElement | null>(null);
+  const [publishedCategoryFilter, setPublishedCategoryFilter] = useState("Todas");
+  const [publishedSearch, setPublishedSearch] = useState("");
+  const [publishedStatusFilter, setPublishedStatusFilter] = useState<
+    "todos" | "ativos" | "pausados"
+  >("todos");
+  const [editingProduct, setEditingProduct] = useState<CustomSupplierProduct | null>(
+    null
+  );
+  const [editCostInput, setEditCostInput] = useState("");
+  const [editError, setEditError] = useState("");
+  const [editImageProcessing, setEditImageProcessing] = useState(false);
+  const [pendingEditId, setPendingEditId] = useState<string | null>(null);
+
   const loadSettings = async (refreshRate = false) => {
     if (refreshRate) setRefreshingRate(true);
     else setLoading(true);
@@ -212,6 +231,14 @@ export function AdminDashboardClient({
           sessionStorage.setItem("lnstore_pending_import", rawPayload);
           window.history.replaceState(null, "", window.location.pathname);
         }
+      }
+
+      // Captura ?edit=<id> caso o gestor tenha clicado em "Editar anúncio" direto da vitrine
+      const searchParams = new URLSearchParams(window.location.search);
+      const editId = searchParams.get("edit");
+      if (editId) {
+        setPendingEditId(editId);
+        window.history.replaceState(null, "", window.location.pathname);
       }
     }
   }, []);
@@ -284,6 +311,33 @@ export function AdminDashboardClient({
       // ignora payload inválido
     }
   }, [authenticated, form]);
+
+  // Abre automaticamente o modal de edição quando vindo de /admin?edit=<id>
+  useEffect(() => {
+    if (!authenticated || !form || !pendingEditId) return;
+    const found = form.customSupplierProducts.find((p) => p.id === pendingEditId);
+    setPendingEditId(null);
+    if (!found) return;
+    setEditingProduct({ ...found });
+    setEditCostInput(String(found.custoOriginal));
+    setEditError("");
+    setTimeout(() => {
+      publishedListRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }, 200);
+  }, [authenticated, form, pendingEditId]);
+
+  // Fecha o modal de edição ao pressionar ESC
+  useEffect(() => {
+    if (!editingProduct) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setEditingProduct(null);
+        setEditError("");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [editingProduct]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -581,6 +635,58 @@ export function AdminDashboardClient({
     }
   };
 
+  const compressEditImageFileToDataUrl = (file: File) => {
+    setEditImageProcessing(true);
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const maxDim = 640;
+        let { width, height } = img;
+        if (width > maxDim || height > maxDim) {
+          if (width >= height) {
+            height = Math.round((height * maxDim) / width);
+            width = maxDim;
+          } else {
+            width = Math.round((width * maxDim) / height);
+            height = maxDim;
+          }
+        }
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          const dataUrl = canvas.toDataURL("image/jpeg", 0.78);
+          setEditingProduct((prev) => (prev ? { ...prev, imagem: dataUrl } : prev));
+        }
+        setEditImageProcessing(false);
+      };
+      img.onerror = () => setEditImageProcessing(false);
+      img.src = String(reader.result || "");
+    };
+    reader.onerror = () => setEditImageProcessing(false);
+    reader.readAsDataURL(file);
+  };
+
+  const handleEditImagePaste = (e: React.ClipboardEvent) => {
+    const items = e.clipboardData?.items;
+    if (!items) return;
+    for (const item of Array.from(items)) {
+      if (item.type.startsWith("image/")) {
+        const file = item.getAsFile();
+        if (file) {
+          e.preventDefault();
+          compressEditImageFileToDataUrl(file);
+          return;
+        }
+      }
+    }
+  };
+
   const handleQuickImportByLink = async () => {
     setQuickImportMsg("");
     setQuickImportErr("");
@@ -633,6 +739,89 @@ export function AdminDashboardClient({
     };
     setForm(updatedForm);
     void saveSettingsPayload(updatedForm, `Categoria atualizada para "${categoria}"!`);
+  };
+
+  const openEditProductModal = (item: CustomSupplierProduct) => {
+    setEditingProduct({ ...item });
+    setEditCostInput(String(item.custoOriginal));
+    setEditError("");
+  };
+
+  const closeEditProductModal = () => {
+    setEditingProduct(null);
+    setEditError("");
+  };
+
+  const handleSaveEditedProduct = () => {
+    if (!form || !editingProduct) return;
+    const titulo = editingProduct.titulo.trim();
+    const custo = Number(editCostInput.replace(",", "."));
+    if (titulo.length < 2) {
+      setEditError("Informe um título válido com pelo menos 2 caracteres.");
+      return;
+    }
+    if (!Number.isFinite(custo) || custo <= 0) {
+      setEditError("Informe um preço/custo válido maior que zero.");
+      return;
+    }
+
+    const updatedItem: CustomSupplierProduct = {
+      ...editingProduct,
+      titulo,
+      categoria: editingProduct.categoria.trim() || "Beleza & Skincare",
+      descricao:
+        editingProduct.descricao.trim() ||
+        "Produto selecionado pela curadoria LNStore com ótimo custo-benefício.",
+      imagem:
+        editingProduct.imagem.trim() || "/images/products/suporte-magnetico.jpg",
+      fornecedorUrl: editingProduct.fornecedorUrl.trim(),
+      fornecedorLabel: editingProduct.fornecedorLabel?.trim() || undefined,
+      custoOriginal: custo,
+      prazoEntrega:
+        editingProduct.prazoEntrega.trim() ||
+        (editingProduct.fonte === "shopee"
+          ? "5 a 14 dias úteis"
+          : "12 a 25 dias corridos"),
+      modoAfiliado: Boolean(
+        editingProduct.modoAfiliado && editingProduct.fornecedorUrl.trim()
+      ),
+      ativo: editingProduct.ativo !== false,
+    };
+
+    const updatedForm: ManagerSettings = {
+      ...form,
+      customSupplierProducts: form.customSupplierProducts.map((p) =>
+        p.id === updatedItem.id ? updatedItem : p
+      ),
+    };
+
+    setForm(updatedForm);
+    setEditingProduct(null);
+    setEditError("");
+    void saveSettingsPayload(
+      updatedForm,
+      `Anúncio "${titulo}" atualizado na vitrine!`
+    );
+  };
+
+  const toggleCustomSupplierActive = (id: string) => {
+    if (!form) return;
+    const target = form.customSupplierProducts.find((p) => p.id === id);
+    if (!target) return;
+    const nextActive = target.ativo === false;
+    const updatedForm: ManagerSettings = {
+      ...form,
+      customSupplierProducts: form.customSupplierProducts.map((p) =>
+        p.id === id ? { ...p, ativo: nextActive } : p
+      ),
+    };
+    setForm(updatedForm);
+    void saveSettingsPayload(
+      updatedForm,
+      nextActive
+        ? `Anúncio "${target.titulo}" reativado na vitrine!`
+        : `Anúncio "${target.titulo}" pausado (oculto na vitrine).`
+    );
   };
 
   const removeCustomSupplierProduct = (id: string) => {
@@ -791,6 +980,59 @@ export function AdminDashboardClient({
     const base = data.exchangeRate.cotacaoBase || 5.65;
     return Math.round(base * (1 + (Number(form.usdSpreadPercent) || 0) / 100) * 100) / 100;
   }, [form, data]);
+
+  const publishedCategoryCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const item of form?.customSupplierProducts || []) {
+      counts[item.categoria] = (counts[item.categoria] || 0) + 1;
+    }
+    return counts;
+  }, [form?.customSupplierProducts]);
+
+  const publishedCategories = useMemo(() => {
+    const unique = Object.keys(publishedCategoryCounts).sort((a, b) =>
+      a.localeCompare(b, "pt-BR")
+    );
+    return ["Todas", ...unique];
+  }, [publishedCategoryCounts]);
+
+  const filteredPublishedProducts = useMemo(() => {
+    const list = form?.customSupplierProducts || [];
+    const q = publishedSearch.trim().toLowerCase();
+    return list.filter((item) => {
+      if (
+        publishedCategoryFilter !== "Todas" &&
+        item.categoria !== publishedCategoryFilter
+      ) {
+        return false;
+      }
+      if (publishedStatusFilter === "ativos" && item.ativo === false) {
+        return false;
+      }
+      if (publishedStatusFilter === "pausados" && item.ativo !== false) {
+        return false;
+      }
+      if (q) {
+        const haystack = [
+          item.titulo,
+          item.categoria,
+          item.sku,
+          item.descricao,
+          item.fornecedorLabel || "",
+          item.fonte,
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [
+    form?.customSupplierProducts,
+    publishedCategoryFilter,
+    publishedStatusFilter,
+    publishedSearch,
+  ]);
 
   const simulacao = useMemo(() => {
     if (!form) return null;
@@ -2580,16 +2822,157 @@ export function AdminDashboardClient({
             </div>
 
             {form.customSupplierProducts.length > 0 && (
-              <div className="mt-4 space-y-2.5">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
-                  Seus Produtos Publicados na Vitrine ({form.customSupplierProducts.length})
-                </h4>
-                {form.customSupplierProducts.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-xs"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
+              <div ref={publishedListRef} className="mt-5 space-y-3 border-t border-slate-100 pt-5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                    Seus Produtos Publicados na Vitrine ({filteredPublishedProducts.length}
+                    {filteredPublishedProducts.length !== form.customSupplierProducts.length
+                      ? ` de ${form.customSupplierProducts.length}`
+                      : ""}
+                    )
+                  </h4>
+                  {(publishedCategoryFilter !== "Todas" ||
+                    publishedSearch.trim() !== "" ||
+                    publishedStatusFilter !== "todos") && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPublishedCategoryFilter("Todas");
+                        setPublishedSearch("");
+                        setPublishedStatusFilter("todos");
+                      }}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
+                    >
+                      <X className="h-3 w-3" />
+                      Limpar filtros
+                    </button>
+                  )}
+                </div>
+
+                {/* Barra de filtros por categoria, busca e status */}
+                <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3 space-y-2.5">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <div className="relative flex-1">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+                      <input
+                        type="search"
+                        value={publishedSearch}
+                        onChange={(e) => setPublishedSearch(e.target.value)}
+                        placeholder="Filtrar anúncios por título, SKU ou fornecedor..."
+                        className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-9 pr-3 text-xs text-slate-800 placeholder:text-slate-400 focus:border-emerald-500 focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex items-center gap-1.5">
+                        <Filter className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                        <select
+                          value={publishedCategoryFilter}
+                          onChange={(e) => setPublishedCategoryFilter(e.target.value)}
+                          aria-label="Filtrar anúncios publicados por categoria"
+                          className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 focus:border-emerald-500 focus:outline-none"
+                        >
+                          {publishedCategories.map((cat) => {
+                            const count =
+                              cat === "Todas"
+                                ? form.customSupplierProducts.length
+                                : publishedCategoryCounts[cat] ?? 0;
+                            return (
+                              <option key={cat} value={cat}>
+                                {cat === "Todas"
+                                  ? `Todas as categorias (${count})`
+                                  : `${cat} (${count})`}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+
+                      <select
+                        value={publishedStatusFilter}
+                        onChange={(e) =>
+                          setPublishedStatusFilter(
+                            e.target.value === "ativos"
+                              ? "ativos"
+                              : e.target.value === "pausados"
+                                ? "pausados"
+                                : "todos"
+                          )
+                        }
+                        aria-label="Filtrar por status do anúncio"
+                        className="rounded-xl border border-slate-200 bg-white px-2.5 py-2 text-xs font-semibold text-slate-700 focus:border-emerald-500 focus:outline-none"
+                      >
+                        <option value="todos">Todos os status</option>
+                        <option value="ativos">Ativos na vitrine</option>
+                        <option value="pausados">Pausados</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  {/* Pills rápidas de categorias */}
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {publishedCategories.map((cat) => {
+                      const active = publishedCategoryFilter === cat;
+                      const count =
+                        cat === "Todas"
+                          ? form.customSupplierProducts.length
+                          : publishedCategoryCounts[cat] ?? 0;
+                      return (
+                        <button
+                          key={cat}
+                          type="button"
+                          onClick={() => setPublishedCategoryFilter(cat)}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-[11px] font-bold transition cursor-pointer ${
+                            active
+                              ? "bg-slate-900 text-white shadow-2xs"
+                              : "border border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
+                          }`}
+                        >
+                          <span>{cat}</span>
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none ${
+                              active
+                                ? "bg-white/20 text-white"
+                                : "bg-slate-100 text-slate-500"
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {filteredPublishedProducts.length === 0 ? (
+                  <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-500">
+                    <p className="font-semibold text-slate-700">
+                      Nenhum anúncio encontrado com os filtros selecionados.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPublishedCategoryFilter("Todas");
+                        setPublishedSearch("");
+                        setPublishedStatusFilter("todos");
+                      }}
+                      className="mt-2.5 inline-flex items-center gap-1 rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-600 cursor-pointer"
+                    >
+                      Mostrar todos os anúncios
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {filteredPublishedProducts.map((item) => (
+                      <div
+                        key={item.id}
+                        className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 text-xs transition ${
+                          item.ativo === false
+                            ? "border-amber-200 bg-amber-50/40 opacity-85"
+                            : "border-slate-200 bg-slate-50"
+                        }`}
+                      >
+                        <div className="flex items-center gap-3 min-w-0 flex-1">
                       <img
                         src={item.imagem}
                         alt={item.titulo}
@@ -2609,6 +2992,11 @@ export function AdminDashboardClient({
                                       ? "Alibaba / 1688"
                                       : "Banggood")}
                           </span>
+                          {item.ativo === false && (
+                            <span className="rounded-full bg-amber-100 border border-amber-300 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                              Pausado
+                            </span>
+                          )}
                           <span className="font-bold text-slate-900 truncate">{item.titulo}</span>
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-slate-500">
@@ -2662,16 +3050,51 @@ export function AdminDashboardClient({
                         </div>
                       </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => removeCustomSupplierProduct(item.id)}
-                      className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
-                      aria-label={`Remover ${item.titulo}`}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => openEditProductModal(item)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-800 transition hover:bg-emerald-600 hover:text-white cursor-pointer"
+                        aria-label={`Editar ${item.titulo}`}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Editar
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => toggleCustomSupplierActive(item.id)}
+                        className="rounded-xl border border-slate-200 bg-white p-2 text-slate-500 transition hover:bg-amber-50 hover:text-amber-700 cursor-pointer"
+                        title={
+                          item.ativo === false
+                            ? "Ativar anúncio na vitrine"
+                            : "Pausar anúncio (ocultar da vitrine)"
+                        }
+                        aria-label={
+                          item.ativo === false
+                            ? `Ativar ${item.titulo}`
+                            : `Pausar ${item.titulo}`
+                        }
+                      >
+                        {item.ativo === false ? (
+                          <Eye className="h-4 w-4" />
+                        ) : (
+                          <EyeOff className="h-4 w-4" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeCustomSupplierProduct(item.id)}
+                        className="rounded-xl border border-slate-200 bg-white p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                        title="Remover anúncio"
+                        aria-label={`Remover ${item.titulo}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
                   </div>
                 ))}
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -2689,6 +3112,337 @@ export function AdminDashboardClient({
           </button>
         </div>
       </form>
+
+      {/* MODAL DE EDIÇÃO DE ANÚNCIO PUBLICADO */}
+      {editingProduct && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="modal-editar-anuncio-titulo"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeEditProductModal();
+          }}
+        >
+          <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+                  <Pencil className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3
+                    id="modal-editar-anuncio-titulo"
+                    className="text-base font-extrabold text-slate-950"
+                  >
+                    Editar Anúncio da Vitrine
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    SKU: <span className="font-mono font-semibold">{editingProduct.sku}</span>
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={closeEditProductModal}
+                className="rounded-xl p-2 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                aria-label="Fechar janela de edição"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* Prévia visual */}
+            <div className="mt-4 flex items-center gap-4 rounded-2xl border border-slate-200 bg-slate-50 p-3">
+              <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-slate-200 bg-white p-1">
+                <img
+                  src={editingProduct.imagem || "/images/products/suporte-magnetico.jpg"}
+                  alt={editingProduct.titulo || "Prévia"}
+                  className="max-h-full max-w-full object-contain"
+                />
+              </div>
+              <div className="min-w-0 text-xs">
+                <p className="font-bold text-slate-900 line-clamp-2">
+                  {editingProduct.titulo || "Sem título"}
+                </p>
+                <p className="mt-1 font-semibold text-emerald-700">
+                  {editingProduct.custoMoeda === "BRL"
+                    ? `R$ ${editCostInput || "0"}`
+                    : editingProduct.custoMoeda === "CNY"
+                      ? `¥ ${editCostInput || "0"}`
+                      : `US$ ${editCostInput || "0"}`}{" "}
+                  • {editingProduct.categoria}
+                </p>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  As alterações são publicadas na vitrine assim que você clicar em Salvar.
+                </p>
+              </div>
+            </div>
+
+            <div className="mt-4 grid gap-3.5 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Título do Produto *
+                </label>
+                <input
+                  type="text"
+                  value={editingProduct.titulo}
+                  onChange={(e) =>
+                    setEditingProduct({ ...editingProduct, titulo: e.target.value })
+                  }
+                  placeholder="Nome completo do produto"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm font-medium focus:border-emerald-500 focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Categoria
+                </label>
+                <select
+                  value={editingProduct.categoria}
+                  onChange={(e) =>
+                    setEditingProduct({ ...editingProduct, categoria: e.target.value })
+                  }
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold focus:border-emerald-500 focus:bg-white focus:outline-none"
+                >
+                  {!PRIORITY_CATEGORY_PRESETS.some(
+                    (p) => p.nomePt === editingProduct.categoria
+                  ) && (
+                    <option value={editingProduct.categoria}>
+                      {editingProduct.categoria}
+                    </option>
+                  )}
+                  {PRIORITY_CATEGORY_PRESETS.map((p) => (
+                    <option key={p.id} value={p.nomePt}>
+                      {p.nomePt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Fornecedor
+                </label>
+                <select
+                  value={editingProduct.fonte}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    const fonte: CustomSupplierProduct["fonte"] =
+                      v === "shopee"
+                        ? "shopee"
+                        : v === "aliexpress"
+                          ? "aliexpress"
+                          : v === "admitad"
+                            ? "admitad"
+                            : v === "1688"
+                              ? "1688"
+                              : "banggood";
+                    setEditingProduct({ ...editingProduct, fonte });
+                  }}
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold focus:border-emerald-500 focus:bg-white focus:outline-none"
+                >
+                  <option value="shopee">Shopee Brasil</option>
+                  <option value="aliexpress">AliExpress</option>
+                  <option value="admitad">Admitad</option>
+                  <option value="1688">1688.com / Alibaba</option>
+                  <option value="banggood">Banggood</option>
+                </select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Moeda
+                  </label>
+                  <select
+                    value={editingProduct.custoMoeda}
+                    onChange={(e) => {
+                      const v = e.target.value;
+                      setEditingProduct({
+                        ...editingProduct,
+                        custoMoeda:
+                          v === "BRL" ? "BRL" : v === "CNY" ? "CNY" : "USD",
+                      });
+                    }}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  >
+                    <option value="BRL">BRL (R$)</option>
+                    <option value="USD">USD (US$)</option>
+                    <option value="CNY">CNY (¥)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Preço / Custo ({editingProduct.custoMoeda}) *
+                  </label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    value={editCostInput}
+                    onChange={(e) => setEditCostInput(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-bold focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Prazo de Entrega
+                </label>
+                <input
+                  type="text"
+                  value={editingProduct.prazoEntrega}
+                  onChange={(e) =>
+                    setEditingProduct({
+                      ...editingProduct,
+                      prazoEntrega: e.target.value,
+                    })
+                  }
+                  placeholder="Ex.: 5 a 14 dias úteis"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs focus:border-emerald-500 focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Foto do Produto (URL, Ctrl+V com print ou enviar arquivo)
+                </label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={
+                      editingProduct.imagem.startsWith("data:image/")
+                        ? ""
+                        : editingProduct.imagem
+                    }
+                    onPaste={handleEditImagePaste}
+                    onChange={(e) => {
+                      const nextVal = e.target.value;
+                      if (!nextVal && editingProduct.imagem.startsWith("data:image/")) {
+                        return;
+                      }
+                      setEditingProduct({ ...editingProduct, imagem: nextVal });
+                    }}
+                    placeholder={
+                      editingProduct.imagem.startsWith("data:image/")
+                        ? "Imagem anexada pronta — cole nova URL ou aperte Ctrl+V para trocar"
+                        : "https://... ou aperte Ctrl+V com um print"
+                    }
+                    className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  />
+                  <label className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0">
+                    {editImageProcessing ? "..." : "Trocar Foto"}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) compressEditImageFileToDataUrl(file);
+                        e.target.value = "";
+                      }}
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Link do Produto / Link de Afiliado
+                </label>
+                <input
+                  type="url"
+                  value={editingProduct.fornecedorUrl}
+                  onChange={(e) =>
+                    setEditingProduct({
+                      ...editingProduct,
+                      fornecedorUrl: e.target.value,
+                    })
+                  }
+                  placeholder="https://s.shopee.com.br/... ou link do fornecedor"
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-emerald-500 focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Descrição em Português
+                </label>
+                <textarea
+                  rows={3}
+                  value={editingProduct.descricao}
+                  onChange={(e) =>
+                    setEditingProduct({ ...editingProduct, descricao: e.target.value })
+                  }
+                  placeholder="Descreva os principais benefícios e detalhes do produto..."
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs focus:border-emerald-500 focus:bg-white focus:outline-none"
+                />
+              </div>
+
+              <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(editingProduct.modoAfiliado)}
+                  onChange={(e) =>
+                    setEditingProduct({
+                      ...editingProduct,
+                      modoAfiliado: e.target.checked,
+                    })
+                  }
+                  className="h-4 w-4 accent-orange-600"
+                />
+                Usar Link de Afiliado (preço direto)
+              </label>
+
+              <label className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={editingProduct.ativo !== false}
+                  onChange={(e) =>
+                    setEditingProduct({ ...editingProduct, ativo: e.target.checked })
+                  }
+                  className="h-4 w-4 accent-emerald-600"
+                />
+                Anúncio ativo e visível na vitrine
+              </label>
+            </div>
+
+            {editError && (
+              <p className="mt-3 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
+                {editError}
+              </p>
+            )}
+
+            <div className="mt-5 flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={closeEditProductModal}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={handleSaveEditedProduct}
+                disabled={saving}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-xs transition hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+              >
+                {saving ? (
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Save className="h-4 w-4" />
+                )}
+                Salvar Alterações do Anúncio
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

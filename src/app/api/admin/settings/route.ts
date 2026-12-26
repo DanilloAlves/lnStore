@@ -55,6 +55,7 @@ export async function PUT(req: NextRequest) {
     const saved = await saveManagerSettings(body);
     revalidatePath("/");
     revalidatePath("/api/produtos");
+    revalidatePath("/produto/[id]", "page");
     const runtime = await getEffectiveStoreRuntime({
       forceRefreshRate: true,
       forceReloadSettings: false,

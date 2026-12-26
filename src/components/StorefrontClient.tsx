@@ -1,16 +1,18 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   CalendarHeart,
   CheckCircle2,
   CreditCard,
   ExternalLink,
+  Filter,
   Instagram,
   MessageCircle,
   PackageCheck,
+  Pencil,
   QrCode,
   RefreshCw,
   Search,
@@ -20,6 +22,7 @@ import {
   Sparkles,
   Star,
   Truck,
+  X,
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import type { CatalogSource, Product, PublicPaymentOptions } from "@/lib/types";
@@ -32,6 +35,8 @@ interface StorefrontClientProps {
   initialCjConfigurada: boolean;
   initialAviso?: string;
   paymentOptions: PublicPaymentOptions;
+  isAdmin?: boolean;
+  editableProductIds?: string[];
 }
 
 const STUDIO_SERVICES = [
@@ -51,10 +56,30 @@ export function StorefrontClient({
   initialProducts,
   initialFontesAtivas = [],
   paymentOptions,
+  isAdmin = false,
+  editableProductIds = [],
 }: StorefrontClientProps) {
   const { addItem } = useCart();
 
+  const initialCategoryCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const p of initialProducts) {
+      counts[p.categoria] = (counts[p.categoria] || 0) + 1;
+    }
+    return counts;
+  }, [initialProducts]);
+
+  const editableIdSet = useMemo(
+    () => new Set(editableProductIds),
+    [editableProductIds]
+  );
+
   const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [categoryCounts, setCategoryCounts] =
+    useState<Record<string, number>>(initialCategoryCounts);
+  const [totalCatalogCount, setTotalCatalogCount] = useState<number>(
+    initialProducts.length
+  );
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Todas");
   const [sortBy, setSortBy] = useState("destaques");
@@ -64,22 +89,42 @@ export function StorefrontClient({
   const [hasMore, setHasMore] = useState(
     initialFontesAtivas.some((f) => f !== "demo")
   );
+  const hasInteractedRef = useRef(false);
 
   const hasLiveApi = initialFontesAtivas.some((f) => f !== "demo");
 
   const categorias = useMemo(() => {
-    const unique = Array.from(new Set(products.map((p) => p.categoria)));
+    const unique = Object.keys(categoryCounts).sort((a, b) =>
+      a.localeCompare(b, "pt-BR")
+    );
     return ["Todas", ...unique];
-  }, [products]);
+  }, [categoryCounts]);
+
+  const handleSearchChange = (value: string) => {
+    hasInteractedRef.current = true;
+    setSearchTerm(value);
+  };
+
+  const handleCategoryChange = (category: string) => {
+    hasInteractedRef.current = true;
+    setSelectedCategory(category);
+  };
+
+  const handleSortChange = (sort: string) => {
+    hasInteractedRef.current = true;
+    setSortBy(sort);
+  };
+
+  const handleClearFilters = () => {
+    hasInteractedRef.current = true;
+    setSearchTerm("");
+    setSelectedCategory("Todas");
+  };
 
   // Se houver API real ativa, busca dinamicamente quando alterar busca/filtro/ordenação
   useEffect(() => {
     if (!hasLiveApi) return;
-    const isInitialDefault =
-      searchTerm.trim() === "" &&
-      selectedCategory === "Todas" &&
-      sortBy === "destaques";
-    if (isInitialDefault && page === 1) return;
+    if (!hasInteractedRef.current) return;
 
     const timer = setTimeout(async () => {
       setLoading(true);
@@ -97,13 +142,22 @@ export function StorefrontClient({
           setProducts(fetched);
           setPage(1);
           setHasMore(fetched.length >= 12);
+          if (
+            data.categoriaContagens &&
+            typeof data.categoriaContagens === "object" &&
+            Object.keys(data.categoriaContagens).length > 0
+          ) {
+            setCategoryCounts(data.categoriaContagens);
+            if (typeof data.totalCatalogo === "number") {
+              setTotalCatalogCount(data.totalCatalogo);
+            }
+          }
         }
       } finally {
         setLoading(false);
       }
-    }, 350);
+    }, 250);
     return () => clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchTerm, selectedCategory, sortBy, hasLiveApi]);
 
   const handleLoadMore = async () => {
@@ -377,46 +431,95 @@ export function StorefrontClient({
               <input
                 type="search"
                 value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
+                onChange={(e) => handleSearchChange(e.target.value)}
                 placeholder="Buscar produto, categoria ou SKU (ex.: skincare, cílios, unhas, organizador)..."
                 className="w-full rounded-xl border border-[#ead6ca] bg-[#fdf8f5] py-2.5 pl-10 pr-4 text-sm text-[#3b2117] placeholder:text-[#9c7866] focus:border-[#b57e48] focus:bg-white focus:outline-none"
               />
             </div>
 
-            <div className="flex items-center gap-2">
-              <SlidersHorizontal className="h-4 w-4 text-[#8c634f] shrink-0" />
-              <select
-                value={sortBy}
-                onChange={(e) => setSortBy(e.target.value)}
-                aria-label="Ordenar produtos"
-                className="rounded-xl border border-[#ead6ca] bg-[#fdf8f5] px-3 py-2.5 text-sm font-medium text-[#3b2117] focus:border-[#b57e48] focus:bg-white focus:outline-none"
-              >
-                <option value="destaques">Mais relevantes</option>
-                <option value="menor-preco">Menor preço</option>
-                <option value="maior-preco">Maior preço</option>
-                <option value="avaliacao">Melhor avaliação</option>
-              </select>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-1.5">
+                <Filter className="h-4 w-4 text-[#8c634f] shrink-0" />
+                <select
+                  value={selectedCategory}
+                  onChange={(e) => handleCategoryChange(e.target.value)}
+                  aria-label="Filtrar por categoria"
+                  className="rounded-xl border border-[#ead6ca] bg-[#fdf8f5] px-3 py-2.5 text-sm font-medium text-[#3b2117] focus:border-[#b57e48] focus:bg-white focus:outline-none"
+                >
+                  {categorias.map((cat) => {
+                    const count =
+                      cat === "Todas"
+                        ? totalCatalogCount
+                        : categoryCounts[cat] ?? 0;
+                    return (
+                      <option key={cat} value={cat}>
+                        {cat === "Todas"
+                          ? `Todas as categorias (${count})`
+                          : `${cat} (${count})`}
+                      </option>
+                    );
+                  })}
+                </select>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <SlidersHorizontal className="h-4 w-4 text-[#8c634f] shrink-0" />
+                <select
+                  value={sortBy}
+                  onChange={(e) => handleSortChange(e.target.value)}
+                  aria-label="Ordenar produtos"
+                  className="rounded-xl border border-[#ead6ca] bg-[#fdf8f5] px-3 py-2.5 text-sm font-medium text-[#3b2117] focus:border-[#b57e48] focus:bg-white focus:outline-none"
+                >
+                  <option value="destaques">Mais relevantes</option>
+                  <option value="menor-preco">Menor preço</option>
+                  <option value="maior-preco">Maior preço</option>
+                  <option value="avaliacao">Melhor avaliação</option>
+                </select>
+              </div>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {categorias.map((cat) => {
               const active = selectedCategory === cat;
+              const count =
+                cat === "Todas" ? totalCatalogCount : categoryCounts[cat] ?? 0;
               return (
                 <button
                   key={cat}
                   type="button"
-                  onClick={() => setSelectedCategory(cat)}
-                  className={`rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  onClick={() => handleCategoryChange(cat)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition cursor-pointer ${
                     active
                       ? "bg-[#3b2117] text-[#fdf8f5] shadow-xs"
                       : "bg-[#faf0ea] text-[#6e4b3c] hover:bg-[#f2d6c7] hover:text-[#3b2117]"
                   }`}
                 >
-                  {cat}
+                  <span>{cat}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold leading-none ${
+                      active
+                        ? "bg-white/20 text-[#f5dec9]"
+                        : "bg-white/80 text-[#8c634f]"
+                    }`}
+                  >
+                    {count}
+                  </span>
                 </button>
               );
             })}
+
+            {(selectedCategory !== "Todas" || searchTerm.trim() !== "") && (
+              <button
+                type="button"
+                onClick={handleClearFilters}
+                className="inline-flex items-center gap-1 rounded-full border border-[#d9b28a] bg-white px-3 py-1.5 text-xs font-bold text-[#8c5a2b] transition hover:bg-[#faf0ea] cursor-pointer"
+              >
+                <X className="h-3.5 w-3.5" />
+                Limpar filtros
+              </button>
+            )}
+
             {loading && (
               <span className="ml-auto inline-flex items-center gap-1.5 text-xs text-[#8c634f]">
                 <RefreshCw className="h-3.5 w-3.5 animate-spin text-[#b57e48]" />
@@ -444,10 +547,7 @@ export function StorefrontClient({
                 </p>
                 <button
                   type="button"
-                  onClick={() => {
-                    setSearchTerm("");
-                    setSelectedCategory("Todas");
-                  }}
+                  onClick={handleClearFilters}
                   className="mt-4 rounded-xl bg-[#3b2117] px-4 py-2 text-sm font-semibold text-[#fdf8f5] hover:bg-[#543022] cursor-pointer"
                 >
                   Limpar filtros
@@ -585,6 +685,16 @@ export function StorefrontClient({
                         Ver Detalhes
                       </Link>
                     </div>
+
+                    {isAdmin && editableIdSet.has(product.id) && (
+                      <Link
+                        href={`/admin?edit=${encodeURIComponent(product.id)}`}
+                        className="mt-2 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#d4a36e] bg-[#faf0ea]/70 px-3 py-2 text-xs font-bold text-[#6e4b3c] transition hover:bg-[#3b2117] hover:text-[#fdf8f5]"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Editar anúncio
+                      </Link>
+                    )}
                   </div>
                 </article>
               );

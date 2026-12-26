@@ -66,7 +66,13 @@ export async function GET(req: NextRequest) {
     size,
   });
 
-  const categorias = Array.from(new Set(catalog.produtos.map((p) => p.categoria))).sort();
+  const categoriaContagens: Record<string, number> = {};
+  for (const p of catalog.produtos) {
+    categoriaContagens[p.categoria] = (categoriaContagens[p.categoria] || 0) + 1;
+  }
+  const categorias = Object.keys(categoriaContagens).sort((a, b) =>
+    a.localeCompare(b, "pt-BR")
+  );
   const filtrados = filterAndSortProducts(catalog.produtos, query, categoria, sort);
 
   return NextResponse.json({
@@ -75,7 +81,9 @@ export async function GET(req: NextRequest) {
     cjConfigurada: cfg.cjConfigured,
     aviso: catalog.aviso,
     total: filtrados.length,
+    totalCatalogo: catalog.produtos.length,
     categorias,
+    categoriaContagens,
     cotacaoUsdBrl: runtime.exchangeRate.cotacaoEfetiva,
     exchangeRate: runtime.exchangeRate,
     paymentOptions: getPublicPaymentOptions(runtime),
