@@ -47,7 +47,10 @@ export async function getUnifiedCatalog(params: {
   const { runtime, keyword, categoryName, page = 1, size = 48 } = params;
   const cfg = getServerConfig();
 
-  const customProducts = page === 1 ? buildCustomSupplierProducts(runtime) : [];
+  const customProducts =
+    page === 1
+      ? buildCustomSupplierProducts(runtime, { ignoreSourceToggle: false })
+      : [];
   const combined: Product[] = [];
   const seenIds = new Set<string>();
   const fontesAtivas = new Set<CatalogSource>();
@@ -248,17 +251,19 @@ export async function getUnifiedCatalog(params: {
 
   const primarySource: CatalogSource = fontesAtivas.has("shopee")
     ? "shopee"
-    : fontesAtivas.has("aliexpress")
-      ? "aliexpress"
-      : fontesAtivas.has("admitad")
-        ? "admitad"
-        : fontesAtivas.has("1688")
-          ? "1688"
-          : fontesAtivas.has("cj")
-            ? "cj"
-            : fontesAtivas.has("banggood")
-              ? "banggood"
-              : "demo";
+    : fontesAtivas.has("dhgate")
+      ? "dhgate"
+      : fontesAtivas.has("aliexpress")
+        ? "aliexpress"
+        : fontesAtivas.has("admitad")
+          ? "admitad"
+          : fontesAtivas.has("1688")
+            ? "1688"
+            : fontesAtivas.has("cj")
+              ? "cj"
+              : fontesAtivas.has("banggood")
+                ? "banggood"
+                : "demo";
 
   return {
     produtos: combined,
@@ -283,8 +288,8 @@ export async function getUnifiedProductById(
     return normCat === prod.categoria ? prod : { ...prod, categoria: normCat };
   };
 
-  // 1. Produtos customizados no /admin
-  const custom = buildCustomSupplierProducts(runtime).find(
+  // 1. Produtos customizados no /admin (permite abrir link direto de produto mesmo se fonte estiver pausada)
+  const custom = buildCustomSupplierProducts(runtime, { ignoreSourceToggle: true }).find(
     (p) => p.id.toLowerCase() === normalized || p.sku.toLowerCase() === normalized
   );
   if (custom) return withNormalizedCategory(custom);

@@ -6,6 +6,7 @@ import {
 } from "@/lib/aliexpress-client";
 import { classifyProductCategory } from "@/lib/categories";
 import { isBlockedProductContent } from "@/lib/content-filter";
+import { buildDhgateAffiliateUrl } from "@/lib/dhgate-client";
 import {
   getShopeeProductById,
   isShopeeConfigured,
@@ -13,7 +14,7 @@ import {
 } from "@/lib/shopee-client";
 import { getEffectiveStoreRuntime } from "@/lib/store-settings";
 
-type DetectedSupplier = "shopee" | "aliexpress" | "banggood" | "1688";
+type DetectedSupplier = "shopee" | "aliexpress" | "dhgate" | "banggood" | "1688";
 
 function decodeHtmlEntities(str: string): string {
   return str
@@ -46,6 +47,7 @@ function detectSupplierFromUrl(urlStr: string): DetectedSupplier {
   if (lower.includes("aliexpress.") || lower.includes("s.click.aliexpress")) {
     return "aliexpress";
   }
+  if (lower.includes("dhgate.")) return "dhgate";
   if (lower.includes("banggood.")) return "banggood";
   return "1688";
 }
@@ -397,6 +399,7 @@ export async function POST(req: NextRequest) {
         /((?:https?:)?\/\/cf\.shopee\.com\.br\/file\/[A-Za-z0-9._-]+)/i,
         /((?:https?:)?\/\/ae0\d\.alicdn\.com\/kf\/[A-Za-z0-9._-]+\.(?:jpg|jpeg|png|webp))/i,
         /((?:https?:)?\/\/(?:s|sc\d+|cbu\d+)\.alicdn\.com\/kf\/[A-Za-z0-9._-]+\.(?:jpg|jpeg|png|webp))/i,
+        /((?:https?:)?\/\/(?:www\.|image\.)?dhresource\.com\/[^\s"'<>]+\.(?:jpg|jpeg|png|webp))/i,
         /((?:https?:)?\/\/imgaz\d*\.staticbg\.com\/[^\s"'<>]+\.(?:jpg|jpeg|png|webp))/i,
       ];
       for (const rx of imgPatterns) {
@@ -472,6 +475,9 @@ export async function POST(req: NextRequest) {
         ? `A Shopee/loja limitou a leitura direta pelo servidor (faltou: ${faltantes.join(", ")}). Dica: use o botão "Enviar p/ LNStore" na barra de favoritos do seu navegador para puxar 100% automático em 1 clique!`
         : "Dados preenchidos automaticamente! Confira os campos e clique em + Adicionar.";
 
+    const resolvedInputLink =
+      fornecedor === "dhgate" ? buildDhgateAffiliateUrl(inputUrl) : inputUrl;
+
     return NextResponse.json({
       ok: true,
       dados: {
@@ -482,9 +488,10 @@ export async function POST(req: NextRequest) {
         preco,
         imagem,
         descricao,
-        linkOriginal: inputUrl,
+        linkOriginal: resolvedInputLink,
         linkResolvido: finalUrl,
-        modoAfiliadoSugerido: fornecedor === "shopee" || fornecedor === "aliexpress",
+        modoAfiliadoSugerido:
+          fornecedor === "shopee" || fornecedor === "aliexpress" || fornecedor === "dhgate",
       },
       aviso,
     });

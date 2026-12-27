@@ -50,6 +50,10 @@ import {
 } from "@/lib/bookmarklet";
 import { STORE_CATEGORIES } from "@/lib/categories";
 import { PRIORITY_CATEGORY_PRESETS } from "@/lib/content-filter";
+import type {
+  DhgateAffiliateOrder,
+  DhgatePublicStatus,
+} from "@/lib/dhgate-client";
 import type { LiveExchangeRate } from "@/lib/exchange-rate";
 import type {
   CustomSupplierProduct,
@@ -68,6 +72,7 @@ interface AdminStatePayload {
   mercadoPagoConfigured: boolean;
   shopeeConfigured: boolean;
   aliexpressConfigured: boolean;
+  dhgateStatus?: DhgatePublicStatus;
   banggoodConfigured: boolean;
   api1688Configured: boolean;
   isDefaultPassword: boolean;
@@ -170,8 +175,30 @@ export function AdminDashboardClient({
   const [bookmarkletOrigin, setBookmarkletOrigin] = useState("https://lnstore-nu.vercel.app");
   const bookmarkletLinkRef = useRef<HTMLAnchorElement | null>(null);
   const publishBoxRef = useRef<HTMLDivElement | null>(null);
+  // Integração DHgate Affiliate API (OAuth2, Pedidos/Comissões e Importação Export Products)
+  const [dhgateCodeInput, setDhgateCodeInput] = useState("");
+  const [dhgateOAuthLoading, setDhgateOAuthLoading] = useState(false);
+  const [dhgateOAuthMsg, setDhgateOAuthMsg] = useState("");
+  const [dhgateOAuthErr, setDhgateOAuthErr] = useState("");
+  const [dhgateOrdersDays, setDhgateOrdersDays] = useState("30");
+  const [dhgateOrdersLoading, setDhgateOrdersLoading] = useState(false);
+  const [dhgateOrdersErr, setDhgateOrdersErr] = useState("");
+  const [dhgateOrders, setDhgateOrders] = useState<DhgateAffiliateOrder[] | null>(null);
+  const [dhgateOrdersSummary, setDhgateOrdersSummary] = useState<{
+    totalCommissionEstUsd: number;
+    totalCommissionConUsd: number;
+    usdRate: number;
+  } | null>(null);
+  const [dhgateFeedUrl, setDhgateFeedUrl] = useState("");
+  const [dhgateKeyword, setDhgateKeyword] = useState("");
+  const [dhgateLimit, setDhgateLimit] = useState("24");
+  const [dhgateMaxPrice, setDhgateMaxPrice] = useState("250");
+  const [dhgateImporting, setDhgateImporting] = useState(false);
+  const [dhgateImportMsg, setDhgateImportMsg] = useState("");
+  const [dhgateImportErr, setDhgateImportErr] = useState("");
+
   const [newSupplierSource, setNewSupplierSource] = useState<
-    "shopee" | "aliexpress" | "banggood" | "1688"
+    "shopee" | "aliexpress" | "dhgate" | "banggood" | "1688"
   >("shopee");
   const [newSupplierTitle, setNewSupplierTitle] = useState("");
   const [newSupplierCategory, setNewSupplierCategory] = useState("Beleza & Skincare");
@@ -347,17 +374,19 @@ export function AdminDashboardClient({
       const parsed = JSON.parse(decodeURIComponent(raw)) as CapturedProductPayload;
       const capturedUrl = String(parsed.u || "").trim();
       const lowerUrl = capturedUrl.toLowerCase();
-      const src: "shopee" | "aliexpress" | "banggood" | "1688" =
+      const src: "shopee" | "aliexpress" | "dhgate" | "banggood" | "1688" =
         lowerUrl.includes("shopee.") || lowerUrl.includes("shope.ee")
           ? "shopee"
           : lowerUrl.includes("aliexpress.")
             ? "aliexpress"
-            : lowerUrl.includes("banggood.")
-              ? "banggood"
-              : "1688";
+            : lowerUrl.includes("dhgate.")
+              ? "dhgate"
+              : lowerUrl.includes("banggood.")
+                ? "banggood"
+                : "1688";
 
       setNewSupplierSource(src);
-      setNewSupplierCurrency(src === "banggood" ? "USD" : "BRL");
+      setNewSupplierCurrency(src === "banggood" || src === "dhgate" ? "USD" : "BRL");
       if (parsed.t) {
         setNewSupplierTitle(parsed.t);
         setNewSupplierCategory(guessBeautyOrStoreCategory(parsed.t));
@@ -366,7 +395,7 @@ export function AdminDashboardClient({
       if (parsed.i) setNewSupplierImage(parsed.i);
       if (parsed.d) setNewSupplierDesc(parsed.d);
       if (capturedUrl) setNewSupplierUrl(capturedUrl);
-      setNewSupplierAffiliate(src === "shopee" || src === "aliexpress");
+      setNewSupplierAffiliate(src === "shopee" || src === "aliexpress" || src === "dhgate");
 
       const isRawShopeeLink =
         src === "shopee" &&
@@ -628,9 +657,11 @@ export function AdminDashboardClient({
         ? "SHP"
         : newSupplierSource === "aliexpress"
           ? "ALI"
-          : newSupplierSource === "1688"
-            ? "1688"
-            : "BG";
+          : newSupplierSource === "dhgate"
+            ? "DHG"
+            : newSupplierSource === "1688"
+              ? "1688"
+              : "BG";
     const id = `${prefix.toLowerCase()}-${Date.now().toString(36)}`;
     const novo: CustomSupplierProduct = {
       id,
@@ -1133,6 +1164,132 @@ export function AdminDashboardClient({
     }
   };
 
+  const handleToggleCatalogSource = (
+    key:
+      | "enableShopeeApi"
+      | "enableDhgateCatalog"
+      | "enableAliExpressApi"
+      | "enableAdmitadCatalog"
+      | "enableBanggoodApi"
+      | "enable1688Api"
+      | "enableCjCatalog",
+    checked: boolean,
+    label: string
+  ) => {
+    if (!form) return;
+    const updatedForm: ManagerSettings = { ...form, [key]: checked };
+    setForm(updatedForm);
+    void saveSettingsPayload(
+      updatedForm,
+      checked
+        ? `Catálogo ${label} ativado na vitrine!`
+        : `Catálogo ${label} ocultado da vitrine!`
+    );
+  };
+
+  const handleDhgateOAuth = async (action: "exchange" | "refresh" | "disconnect") => {
+    setDhgateOAuthMsg("");
+    setDhgateOAuthErr("");
+    if (action === "exchange" && !dhgateCodeInput.trim()) {
+      setDhgateOAuthErr("Cole o Authorization Code (ou a URL completa do Passo 2) acima.");
+      return;
+    }
+
+    setDhgateOAuthLoading(true);
+    try {
+      const resp = await fetch("/api/admin/dhgate/oauth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action,
+          code: action === "exchange" ? dhgateCodeInput.trim() : undefined,
+        }),
+      });
+      const json = await resp.json();
+      if (!resp.ok) {
+        setDhgateOAuthErr(json.error || "Não foi possível autenticar na DHgate.");
+        return;
+      }
+      if (json.dhgateStatus && data) {
+        setData({ ...data, dhgateStatus: json.dhgateStatus });
+      }
+      setDhgateOAuthMsg(json.mensagem || "Conexão DHgate atualizada!");
+      if (action === "exchange") setDhgateCodeInput("");
+    } catch {
+      setDhgateOAuthErr("Erro de rede ao conectar na DHgate.");
+    } finally {
+      setDhgateOAuthLoading(false);
+    }
+  };
+
+  const handleFetchDhgateOrders = async () => {
+    setDhgateOrdersErr("");
+    setDhgateOrdersLoading(true);
+    try {
+      const resp = await fetch(
+        `/api/admin/dhgate/orders?days=${encodeURIComponent(dhgateOrdersDays || "30")}`
+      );
+      const json = await resp.json();
+      if (!resp.ok) {
+        setDhgateOrdersErr(json.error || "Não foi possível consultar pedidos DHgate.");
+        return;
+      }
+      setDhgateOrders(Array.isArray(json.orders) ? json.orders : []);
+      setDhgateOrdersSummary({
+        totalCommissionEstUsd: Number(json.totalCommissionEstUsd || 0),
+        totalCommissionConUsd: Number(json.totalCommissionConUsd || 0),
+        usdRate: Number(json.usdRate || cotacaoSimulada || 5.65),
+      });
+      if (json.dhgateStatus && data) {
+        setData({ ...data, dhgateStatus: json.dhgateStatus });
+      }
+    } catch {
+      setDhgateOrdersErr("Erro de rede ao consultar comissões na DHgate.");
+    } finally {
+      setDhgateOrdersLoading(false);
+    }
+  };
+
+  const handleDhgateImport = async (rawFileContent?: string) => {
+    setDhgateImportMsg("");
+    setDhgateImportErr("");
+    if (!rawFileContent && !dhgateFeedUrl.trim().startsWith("http")) {
+      setDhgateImportErr(
+        "Envie o arquivo CSV/XML exportado em aff.dhgate.com (Export Products) ou cole a URL do feed."
+      );
+      return;
+    }
+
+    setDhgateImporting(true);
+    try {
+      const resp = await fetch("/api/admin/dhgate/import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          feedUrl: rawFileContent ? undefined : dhgateFeedUrl.trim(),
+          rawContent: rawFileContent || undefined,
+          keyword: dhgateKeyword.trim() || undefined,
+          maxPriceBrl: Number(dhgateMaxPrice) || undefined,
+          limit: Number(dhgateLimit) || 24,
+        }),
+      });
+      const json = await resp.json();
+      if (!resp.ok) {
+        setDhgateImportErr(json.error || "Não foi possível importar produtos da DHgate.");
+        return;
+      }
+      if (json.settings) {
+        setForm(json.settings);
+      }
+      setDhgateImportMsg(json.mensagem || "Produtos da DHgate importados com sucesso!");
+      setDhgateFeedUrl("");
+    } catch {
+      setDhgateImportErr("Erro de rede ao importar produtos da DHgate.");
+    } finally {
+      setDhgateImporting(false);
+    }
+  };
+
   const handleRequestSourcing1688 = async () => {
     setSourcingFeedback("");
     setSourcingError("");
@@ -1601,6 +1758,24 @@ export function AdminDashboardClient({
                 }`}
               >
                 {data.aliexpressConfigured ? "Ativa" : "Sem Chave"}
+              </span>
+            </div>
+            <div className="flex items-center justify-between">
+              <span className="text-slate-600">DHgate Affiliate API</span>
+              <span
+                className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                  data.dhgateStatus?.authorized
+                    ? "bg-emerald-100 text-emerald-800"
+                    : data.dhgateStatus?.configured
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-slate-100 text-slate-600"
+                }`}
+              >
+                {data.dhgateStatus?.authorized
+                  ? "Conectada"
+                  : data.dhgateStatus?.configured
+                    ? "Falta Code (Step 2)"
+                    : "Sem Chave"}
               </span>
             </div>
             <div className="flex items-center justify-between">
@@ -2488,7 +2663,7 @@ export function AdminDashboardClient({
             <div className="flex items-center gap-2.5">
               <Globe className="h-5 w-5 text-emerald-600" />
               <h2 className="text-lg font-extrabold text-slate-950">
-                6. Multi-Fornecedor: Shopee Brasil, AliExpress, Banggood &amp; 1688.com
+                6. Multi-Fornecedor: Shopee, DHgate, AliExpress, Admitad, Banggood &amp; 1688
               </h2>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -2496,46 +2671,78 @@ export function AdminDashboardClient({
                 <input
                   type="checkbox"
                   checked={form.enableShopeeApi}
-                  onChange={(e) => setForm({ ...form, enableShopeeApi: e.target.checked })}
+                  onChange={(e) =>
+                    handleToggleCatalogSource("enableShopeeApi", e.target.checked, "Shopee Brasil")
+                  }
                   className="h-4 w-4 accent-orange-600"
                 />
-                Shopee BR API
+                Shopee Brasil
+              </label>
+              <label className="inline-flex items-center gap-1.5 rounded-xl border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-xs font-semibold text-amber-950 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.enableDhgateCatalog !== false}
+                  onChange={(e) =>
+                    handleToggleCatalogSource("enableDhgateCatalog", e.target.checked, "DHgate")
+                  }
+                  className="h-4 w-4 accent-amber-600"
+                />
+                DHgate
               </label>
               <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={form.enableAliExpressApi}
-                  onChange={(e) => setForm({ ...form, enableAliExpressApi: e.target.checked })}
+                  onChange={(e) =>
+                    handleToggleCatalogSource("enableAliExpressApi", e.target.checked, "AliExpress")
+                  }
                   className="h-4 w-4 accent-orange-600"
                 />
-                AliExpress API
+                AliExpress
+              </label>
+              <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={form.enableAdmitadCatalog !== false}
+                  onChange={(e) =>
+                    handleToggleCatalogSource("enableAdmitadCatalog", e.target.checked, "Admitad")
+                  }
+                  className="h-4 w-4 accent-indigo-600"
+                />
+                Admitad
               </label>
               <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={form.enable1688Api}
-                  onChange={(e) => setForm({ ...form, enable1688Api: e.target.checked })}
+                  onChange={(e) =>
+                    handleToggleCatalogSource("enable1688Api", e.target.checked, "Alibaba / 1688")
+                  }
                   className="h-4 w-4 accent-emerald-600"
                 />
-                1688 API
+                1688 / Alibaba
               </label>
               <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={form.enableBanggoodApi}
-                  onChange={(e) => setForm({ ...form, enableBanggoodApi: e.target.checked })}
+                  onChange={(e) =>
+                    handleToggleCatalogSource("enableBanggoodApi", e.target.checked, "Banggood")
+                  }
                   className="h-4 w-4 accent-emerald-600"
                 />
-                Banggood API
+                Banggood
               </label>
               <label className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-500 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={form.enableCjCatalog}
-                  onChange={(e) => setForm({ ...form, enableCjCatalog: e.target.checked })}
+                  onChange={(e) =>
+                    handleToggleCatalogSource("enableCjCatalog", e.target.checked, "CJ Dropshipping")
+                  }
                   className="h-4 w-4 accent-slate-600"
                 />
-                Exibir CJ na Vitrine
+                CJ Dropshipping
               </label>
             </div>
           </div>
@@ -2594,6 +2801,334 @@ export function AdminDashboardClient({
             ou envie um link da 1688.com para a equipe de <strong>Sourcing da CJ Dropshipping</strong>{" "}
             comprar na China e enviar ao Brasil.
           </p>
+
+          {/* Sub-bloco DHgate: OAuth2 (Step 2/3), Relatório de Comissões (Step 4) e Export Products */}
+          <div className="mt-5 rounded-2xl border border-amber-200 bg-amber-50/40 p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="flex items-center gap-2 text-sm font-bold text-slate-950">
+                <Globe className="h-4 w-4 text-amber-700" />
+                DHgate Affiliate API (OAuth 2.0, Comissões e Importação de Produtos)
+              </h3>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold ${
+                  data.dhgateStatus?.authorized
+                    ? "bg-emerald-100 text-emerald-800"
+                    : data.dhgateStatus?.configured
+                      ? "bg-amber-200/80 text-amber-950"
+                      : "bg-slate-200 text-slate-700"
+                }`}
+              >
+                {data.dhgateStatus?.authorized
+                  ? "OAuth Conectado • Renovação Automática"
+                  : data.dhgateStatus?.configured
+                    ? "Chaves OK • Aguardando Autorização (Step 2)"
+                    : "Cadastre DHGATE_APP_KEY e DHGATE_APP_SECRET na Vercel"}
+              </span>
+            </div>
+
+            <div className="rounded-xl border border-amber-200/80 bg-white p-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <p className="text-slate-700">
+                  <strong>Passo 2 &amp; 3 (OAuth 2.0):</strong> clique em{" "}
+                  <strong>Autorizar na DHgate</strong>, faça login com sua conta de afiliado,
+                  clique em <em>Authorize</em> e cole abaixo o valor de{" "}
+                  <code className="rounded bg-slate-100 px-1 py-0.5 font-mono">code=</code> (ou a
+                  URL inteira da barra de endereços).
+                </p>
+                {data.dhgateStatus?.hasAffiliateId ? (
+                  <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                    Affiliate ID ativo ({data.dhgateStatus.affiliateIdMasked})
+                  </span>
+                ) : (
+                  <span className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-[10px] font-semibold text-amber-900">
+                    Opcional: cadastre DHGATE_AFFILIATE_ID na Vercel para links automáticos
+                  </span>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2">
+                {data.dhgateStatus?.authorizeUrl ? (
+                  <a
+                    href={data.dhgateStatus.authorizeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-amber-700 shrink-0"
+                  >
+                    1. Autorizar na DHgate (Step 2)
+                    <ExternalLink className="h-3.5 w-3.5" />
+                  </a>
+                ) : (
+                  <span className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-semibold text-slate-500 shrink-0">
+                    Defina DHGATE_APP_KEY na Vercel
+                  </span>
+                )}
+
+                <input
+                  type="text"
+                  value={dhgateCodeInput}
+                  onChange={(e) => setDhgateCodeInput(e.target.value)}
+                  placeholder="Cole o code= ou a URL completa de retorno (ex.: https://aff.dhgate.com/?code=...)"
+                  className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs focus:border-amber-500 focus:bg-white focus:outline-none"
+                />
+
+                <button
+                  type="button"
+                  onClick={() => handleDhgateOAuth("exchange")}
+                  disabled={dhgateOAuthLoading || !data.dhgateStatus?.configured}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-emerald-600 disabled:opacity-50 cursor-pointer shrink-0"
+                >
+                  {dhgateOAuthLoading ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    "2. Conectar Token"
+                  )}
+                </button>
+              </div>
+
+              {data.dhgateStatus?.authorized && (
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600">
+                  <span>
+                    Token ativo{" "}
+                    {data.dhgateStatus.expiresAt
+                      ? `• Próxima renovação antes de ${new Date(
+                          data.dhgateStatus.expiresAt
+                        ).toLocaleString("pt-BR")}`
+                      : ""}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleDhgateOAuth("refresh")}
+                      disabled={dhgateOAuthLoading}
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    >
+                      Renovar Token Agora
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDhgateOAuth("disconnect")}
+                      disabled={dhgateOAuthLoading}
+                      className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
+                    >
+                      Desconectar
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {dhgateOAuthMsg && (
+                <p className="text-xs font-bold text-emerald-800">{dhgateOAuthMsg}</p>
+              )}
+              {dhgateOAuthErr && (
+                <p className="text-xs font-semibold text-rose-700">{dhgateOAuthErr}</p>
+              )}
+            </div>
+
+            {/* Consulta de Comissões & Pedidos DHgate (dh.buyer.affiliate.list) */}
+            {data.dhgateStatus?.authorized && (
+              <div className="rounded-xl border border-amber-200/80 bg-white p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h4 className="text-xs font-extrabold text-slate-900">
+                      Relatório de Pedidos &amp; Comissões DHgate (Step 4 — API Oficial)
+                    </h4>
+                    <p className="text-[11px] text-slate-500">
+                      Consulta em tempo real via <code className="font-mono">dh.buyer.affiliate.list</code>
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={dhgateOrdersDays}
+                      onChange={(e) => setDhgateOrdersDays(e.target.value)}
+                      className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold"
+                    >
+                      <option value="7">Últimos 7 dias</option>
+                      <option value="30">Últimos 30 dias</option>
+                      <option value="60">Últimos 60 dias</option>
+                      <option value="90">Últimos 90 dias</option>
+                    </select>
+                    <button
+                      type="button"
+                      onClick={handleFetchDhgateOrders}
+                      disabled={dhgateOrdersLoading}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-amber-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-amber-700 disabled:opacity-60 cursor-pointer"
+                    >
+                      {dhgateOrdersLoading ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      )}
+                      Consultar Comissões
+                    </button>
+                  </div>
+                </div>
+
+                {dhgateOrdersErr && (
+                  <p className="text-xs font-semibold text-rose-700">{dhgateOrdersErr}</p>
+                )}
+
+                {dhgateOrdersSummary && (
+                  <div className="grid gap-2 sm:grid-cols-3 text-xs">
+                    <div className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                      <span className="text-[11px] text-slate-500">Pedidos no período</span>
+                      <p className="mt-0.5 text-base font-extrabold text-slate-950">
+                        {dhgateOrders?.length ?? 0}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-3">
+                      <span className="text-[11px] text-emerald-800">Comissão Estimada</span>
+                      <p className="mt-0.5 text-base font-extrabold text-emerald-900">
+                        US$ {dhgateOrdersSummary.totalCommissionEstUsd.toFixed(2)}{" "}
+                        <span className="text-xs font-semibold">
+                          ({formatarBRL(dhgateOrdersSummary.totalCommissionEstUsd * dhgateOrdersSummary.usdRate)})
+                        </span>
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3">
+                      <span className="text-[11px] text-amber-900">Comissão Confirmada</span>
+                      <p className="mt-0.5 text-base font-extrabold text-amber-950">
+                        US$ {dhgateOrdersSummary.totalCommissionConUsd.toFixed(2)}{" "}
+                        <span className="text-xs font-semibold">
+                          ({formatarBRL(dhgateOrdersSummary.totalCommissionConUsd * dhgateOrdersSummary.usdRate)})
+                        </span>
+                      </p>
+                    </div>
+                  </div>
+                )}
+
+                {dhgateOrders && dhgateOrders.length === 0 && (
+                  <p className="text-xs text-slate-500">
+                    Nenhum pedido de afiliado registrado na DHgate neste período ainda.
+                  </p>
+                )}
+
+                {dhgateOrders && dhgateOrders.length > 0 && (
+                  <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200">
+                    {dhgateOrders.map((ord) => (
+                      <div
+                        key={ord.orderNumber}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
+                      >
+                        <div>
+                          <span className="font-mono font-bold text-slate-900">
+                            #{ord.orderNumber}
+                          </span>{" "}
+                          <span className="text-slate-500">• {ord.orderCreateTime}</span>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-700">
+                            {ord.verifyStatus}
+                          </span>
+                          <span className="font-bold text-emerald-700">
+                            Comissão: US$ {ord.commissionTotalEst.toFixed(2)}
+                          </span>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Importar Produtos DHgate em Massa (Export Products do aff.dhgate.com) */}
+            <div className="rounded-xl border border-amber-200/80 bg-white p-4 space-y-3">
+              <div>
+                <h4 className="text-xs font-extrabold text-slate-900">
+                  Importar Produtos DHgate em Massa (Export Products — aff.dhgate.com)
+                </h4>
+                <p className="mt-0.5 text-[11px] text-slate-600">
+                  Em <strong>aff.dhgate.com → Products</strong>, clique em{" "}
+                  <strong>Export Products</strong> e envie o arquivo CSV/XML abaixo (ou cole uma URL
+                  de feed). Os links recebem automaticamente o seu{" "}
+                  <code className="font-mono">DHGATE_AFFILIATE_ID</code>!
+                </p>
+              </div>
+
+              <div className="grid gap-2.5 md:grid-cols-12">
+                <input
+                  type="url"
+                  value={dhgateFeedUrl}
+                  onChange={(e) => setDhgateFeedUrl(e.target.value)}
+                  placeholder="URL do feed DHgate (opcional se enviar arquivo CSV/XML)"
+                  className="md:col-span-6 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs focus:border-amber-500 focus:bg-white focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={dhgateKeyword}
+                  onChange={(e) => setDhgateKeyword(e.target.value)}
+                  placeholder="Filtrar palavras (opcional)"
+                  className="md:col-span-3 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs focus:border-amber-500 focus:bg-white focus:outline-none"
+                />
+                <input
+                  type="number"
+                  min="1"
+                  max="80"
+                  value={dhgateLimit}
+                  onChange={(e) => setDhgateLimit(e.target.value)}
+                  title="Quantidade máxima"
+                  placeholder="Qtd"
+                  className="md:col-span-1 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2.5 text-xs font-bold text-center"
+                />
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={dhgateMaxPrice}
+                  onChange={(e) => setDhgateMaxPrice(e.target.value)}
+                  title="Preço máximo em R$ (0 = sem limite)"
+                  placeholder="Máx R$"
+                  className="md:col-span-2 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2.5 text-xs font-bold"
+                />
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => handleDhgateImport()}
+                  disabled={dhgateImporting}
+                  className="inline-flex items-center gap-2 rounded-xl bg-amber-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-amber-700 disabled:opacity-60 cursor-pointer"
+                >
+                  {dhgateImporting ? (
+                    <>
+                      <Loader2 className="h-4 w-4 animate-spin" />
+                      Importando DHgate...
+                    </>
+                  ) : (
+                    <>
+                      <Plus className="h-4 w-4" />
+                      Importar URL DHgate
+                    </>
+                  )}
+                </button>
+
+                <label className="inline-flex items-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-950 hover:bg-amber-100 cursor-pointer">
+                  Enviar CSV / XML (Export Products)
+                  <input
+                    type="file"
+                    accept=".csv,.tsv,.xml,.txt"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (!file) return;
+                      const reader = new FileReader();
+                      reader.onload = () => {
+                        void handleDhgateImport(String(reader.result || ""));
+                      };
+                      reader.readAsText(file);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              </div>
+
+              {dhgateImportMsg && (
+                <p className="text-xs font-bold text-emerald-800">{dhgateImportMsg}</p>
+              )}
+              {dhgateImportErr && (
+                <p className="text-xs font-semibold text-rose-700">{dhgateImportErr}</p>
+              )}
+            </div>
+          </div>
 
           {/* Sub-bloco 0: Importador de Product Feeds Admitad (XML / CSV em massa) */}
           <div className="mt-5 rounded-2xl border border-indigo-200 bg-indigo-50/50 p-5">
@@ -2767,6 +3302,96 @@ export function AdminDashboardClient({
         {/* ABA 1: VITRINE & PRODUTOS (Fluxo principal simplificado) */}
         {activeTab === "vitrine" && (
         <>
+        {/* Controle rápido de quais lojas/fontes aparecem na vitrine */}
+        <section className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <h2 className="text-sm font-extrabold text-slate-950">
+                Fontes Ativas no Catálogo da Vitrine
+              </h2>
+              <p className="text-xs text-slate-500">
+                Marque ou desmarque para incluir ou ocultar os produtos de cada loja na vitrine em
+                tempo real (salva automaticamente).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab("integracoes")}
+              className="self-start sm:self-auto text-xs font-bold text-amber-700 hover:text-amber-900 underline cursor-pointer"
+            >
+              Configurar DHgate / APIs →
+            </button>
+          </div>
+
+          <div className="mt-3.5 flex flex-wrap gap-2">
+            {(
+              [
+                {
+                  key: "enableShopeeApi" as const,
+                  label: "Shopee Brasil",
+                  checked: form.enableShopeeApi,
+                  accent: "accent-orange-600",
+                },
+                {
+                  key: "enableDhgateCatalog" as const,
+                  label: "DHgate",
+                  checked: form.enableDhgateCatalog !== false,
+                  accent: "accent-amber-600",
+                },
+                {
+                  key: "enableAliExpressApi" as const,
+                  label: "AliExpress",
+                  checked: form.enableAliExpressApi,
+                  accent: "accent-orange-600",
+                },
+                {
+                  key: "enableAdmitadCatalog" as const,
+                  label: "Admitad",
+                  checked: form.enableAdmitadCatalog !== false,
+                  accent: "accent-indigo-600",
+                },
+                {
+                  key: "enableBanggoodApi" as const,
+                  label: "Banggood",
+                  checked: form.enableBanggoodApi,
+                  accent: "accent-emerald-600",
+                },
+                {
+                  key: "enable1688Api" as const,
+                  label: "Alibaba / 1688",
+                  checked: form.enable1688Api,
+                  accent: "accent-emerald-600",
+                },
+                {
+                  key: "enableCjCatalog" as const,
+                  label: "CJ Dropshipping",
+                  checked: form.enableCjCatalog,
+                  accent: "accent-slate-600",
+                },
+              ]
+            ).map((src) => (
+              <label
+                key={src.key}
+                className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs font-bold transition cursor-pointer ${
+                  src.checked
+                    ? "border-emerald-200 bg-emerald-50/70 text-slate-900"
+                    : "border-slate-200 bg-slate-50 text-slate-500"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={src.checked}
+                  onChange={(e) =>
+                    handleToggleCatalogSource(src.key, e.target.checked, src.label)
+                  }
+                  className={`h-4 w-4 ${src.accent}`}
+                />
+                <span>{src.label}</span>
+              </label>
+            ))}
+          </div>
+        </section>
+
         <section
           ref={publishBoxRef}
           id="publicar-produto-rapido"
@@ -3230,20 +3855,25 @@ export function AdminDashboardClient({
                         ? "shopee"
                         : v === "aliexpress"
                           ? "aliexpress"
-                          : v === "1688"
-                            ? "1688"
-                            : "banggood";
+                          : v === "dhgate"
+                            ? "dhgate"
+                            : v === "1688"
+                              ? "1688"
+                              : "banggood";
                     setNewSupplierSource(src);
                     setNewSupplierCurrency(
                       src === "shopee" || src === "aliexpress" || src === "1688"
                         ? "BRL"
                         : "USD"
                     );
-                    setNewSupplierAffiliate(src === "shopee" || src === "aliexpress");
+                    setNewSupplierAffiliate(
+                      src === "shopee" || src === "aliexpress" || src === "dhgate"
+                    );
                   }}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold"
                 >
                   <option value="shopee">Shopee Brasil</option>
+                  <option value="dhgate">DHgate</option>
                   <option value="aliexpress">AliExpress</option>
                   <option value="1688">1688.com / Alibaba</option>
                   <option value="banggood">Banggood</option>
@@ -3684,13 +4314,15 @@ export function AdminDashboardClient({
                             {item.fornecedorLabel ||
                               (item.fonte === "shopee"
                                 ? "Shopee BR"
-                                : item.fonte === "aliexpress"
-                                  ? "AliExpress"
-                                  : item.fonte === "admitad"
-                                    ? "Admitad"
-                                    : item.fonte === "1688"
-                                      ? "Alibaba / 1688"
-                                      : "Banggood")}
+                                : item.fonte === "dhgate"
+                                  ? "DHgate"
+                                  : item.fonte === "aliexpress"
+                                    ? "AliExpress"
+                                    : item.fonte === "admitad"
+                                      ? "Admitad"
+                                      : item.fonte === "1688"
+                                        ? "Alibaba / 1688"
+                                        : "Banggood")}
                           </span>
                           {item.ativo === false && (
                             <span className="rounded-full bg-amber-100 border border-amber-300 px-2 py-0.5 text-[10px] font-bold text-amber-800">
@@ -3990,18 +4622,21 @@ export function AdminDashboardClient({
                     const fonte: CustomSupplierProduct["fonte"] =
                       v === "shopee"
                         ? "shopee"
-                        : v === "aliexpress"
-                          ? "aliexpress"
-                          : v === "admitad"
-                            ? "admitad"
-                            : v === "1688"
-                              ? "1688"
-                              : "banggood";
+                        : v === "dhgate"
+                          ? "dhgate"
+                          : v === "aliexpress"
+                            ? "aliexpress"
+                            : v === "admitad"
+                              ? "admitad"
+                              : v === "1688"
+                                ? "1688"
+                                : "banggood";
                     setEditingProduct({ ...editingProduct, fonte });
                   }}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold focus:border-emerald-500 focus:bg-white focus:outline-none"
                 >
                   <option value="shopee">Shopee Brasil</option>
+                  <option value="dhgate">DHgate</option>
                   <option value="aliexpress">AliExpress</option>
                   <option value="admitad">Admitad</option>
                   <option value="1688">1688.com / Alibaba</option>

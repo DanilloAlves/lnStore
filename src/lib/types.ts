@@ -3,6 +3,7 @@ export type CatalogSource =
   | "shopee"
   | "aliexpress"
   | "admitad"
+  | "dhgate"
   | "banggood"
   | "1688"
   | "demo";

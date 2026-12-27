@@ -1,7 +1,8 @@
 import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
+import { refreshDhgateAccessToken } from "@/lib/dhgate-client";
 import { syncCustomProductsPrices } from "@/lib/price-sync";
-import { getManagerSettings } from "@/lib/store-settings";
+import { getManagerSettings, saveManagerSettings } from "@/lib/store-settings";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -20,10 +21,29 @@ export async function GET(req: NextRequest) {
   }
 
   const settings = await getManagerSettings(true);
+
+  // Renova automaticamente o token OAuth2 da DHgate antes de vencer (válido 30 dias)
+  let dhgateTokenRefreshed = false;
+  if (settings.dhgateAuth?.refreshToken) {
+    const expiresMs = settings.dhgateAuth.expiresAt
+      ? new Date(settings.dhgateAuth.expiresAt).getTime()
+      : 0;
+    if (!expiresMs || expiresMs - Date.now() < 12 * 60 * 60 * 1000) {
+      try {
+        const refreshed = await refreshDhgateAccessToken(settings.dhgateAuth.refreshToken);
+        await saveManagerSettings({ dhgateAuth: refreshed });
+        dhgateTokenRefreshed = true;
+      } catch {
+        // segue execução normal da sincronização de preços
+      }
+    }
+  }
+
   if (settings.autoPriceSyncEnabled === false) {
     return NextResponse.json({
       ok: true,
       skipped: true,
+      dhgateTokenRefreshed,
       motivo: "Sincronização automática diária está desativada no painel /admin.",
     });
   }
@@ -36,6 +56,7 @@ export async function GET(req: NextRequest) {
 
   return NextResponse.json({
     ok: true,
+    dhgateTokenRefreshed,
     totalVerificados: summary.totalVerificados,
     atualizados: summary.atualizados,
     semAlteracao: summary.semAlteracao,

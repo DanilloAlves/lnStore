@@ -7,6 +7,10 @@ import {
   isBlockedProductContent,
   PRIORITY_CATEGORY_PRESETS,
 } from "./content-filter";
+import {
+  buildDhgateAffiliateUrl,
+  type DhgateOAuthTokens,
+} from "./dhgate-client";
 import { getLiveUsdRate, type LiveExchangeRate } from "./exchange-rate";
 import { isMercadoPagoConfigured } from "./mercadopago";
 import { arredondarPsicologico, calcularPrecoBrasil } from "./pricing";
@@ -22,7 +26,7 @@ export type PriceSyncStatus = "ok" | "atualizado" | "bloqueado" | "erro";
 
 export interface CustomSupplierProduct {
   id: string;
-  fonte: "shopee" | "aliexpress" | "admitad" | "banggood" | "1688";
+  fonte: "shopee" | "aliexpress" | "admitad" | "dhgate" | "banggood" | "1688";
   fornecedorLabel?: string;
   sku: string;
   titulo: string;
@@ -53,8 +57,11 @@ export interface ManagerSettings {
   enableCjCatalog: boolean;
   enableShopeeApi: boolean;
   enableAliExpressApi: boolean;
+  enableDhgateCatalog: boolean;
+  enableAdmitadCatalog: boolean;
   enableBanggoodApi: boolean;
   enable1688Api: boolean;
+  dhgateAuth?: DhgateOAuthTokens | null;
   shopeeSalesMode: "affiliate" | "resale";
   aliexpressSalesMode: "affiliate" | "resale";
   curatedShopeeIds: string[];
@@ -200,8 +207,11 @@ export function getDefaultSettings(): ManagerSettings {
     enableCjCatalog: false,
     enableShopeeApi: true,
     enableAliExpressApi: true,
+    enableDhgateCatalog: true,
+    enableAdmitadCatalog: true,
     enableBanggoodApi: true,
     enable1688Api: true,
+    dhgateAuth: undefined,
     shopeeSalesMode: "affiliate",
     aliexpressSalesMode: "affiliate",
     curatedShopeeIds: [],
@@ -301,9 +311,11 @@ function sanitizeSettings(
             ? "aliexpress"
             : item.fonte === "admitad"
               ? "admitad"
-              : item.fonte === "1688"
-                ? "1688"
-                : "banggood";
+              : item.fonte === "dhgate"
+                ? "dhgate"
+                : item.fonte === "1688"
+                  ? "1688"
+                  : "banggood";
       const cleanId =
         String(item.id || "").trim() || `${fonte}-${Date.now()}-${idx}`;
       const custoMoeda: CustomSupplierProduct["custoMoeda"] =
@@ -408,6 +420,14 @@ function sanitizeSettings(
       input.enableAliExpressApi !== undefined
         ? Boolean(input.enableAliExpressApi)
         : base.enableAliExpressApi,
+    enableDhgateCatalog:
+      input.enableDhgateCatalog !== undefined
+        ? Boolean(input.enableDhgateCatalog)
+        : base.enableDhgateCatalog,
+    enableAdmitadCatalog:
+      input.enableAdmitadCatalog !== undefined
+        ? Boolean(input.enableAdmitadCatalog)
+        : base.enableAdmitadCatalog,
     enableBanggoodApi:
       input.enableBanggoodApi !== undefined
         ? Boolean(input.enableBanggoodApi)
@@ -416,6 +436,24 @@ function sanitizeSettings(
       input.enable1688Api !== undefined
         ? Boolean(input.enable1688Api)
         : base.enable1688Api,
+    dhgateAuth:
+      input.dhgateAuth === null
+        ? undefined
+        : input.dhgateAuth &&
+            typeof input.dhgateAuth === "object" &&
+            input.dhgateAuth.accessToken
+          ? {
+              accessToken: String(input.dhgateAuth.accessToken).trim().slice(0, 500),
+              refreshToken: String(input.dhgateAuth.refreshToken || "").trim().slice(0, 500),
+              expiresAt: String(input.dhgateAuth.expiresAt || "").trim().slice(0, 40),
+              scope: input.dhgateAuth.scope
+                ? String(input.dhgateAuth.scope).trim().slice(0, 80)
+                : undefined,
+              updatedAt:
+                String(input.dhgateAuth.updatedAt || "").trim().slice(0, 40) ||
+                new Date().toISOString(),
+            }
+          : base.dhgateAuth,
     shopeeSalesMode:
       input.shopeeSalesMode === "resale"
         ? "resale"
@@ -679,17 +717,36 @@ function cleanSupplierImageUrl(url: string): string {
   return trimmed;
 }
 
+export function isCustomSourceEnabled(
+  fonte: CustomSupplierProduct["fonte"],
+  settings: ManagerSettings
+): boolean {
+  if (fonte === "dhgate") return settings.enableDhgateCatalog !== false;
+  if (fonte === "admitad") return settings.enableAdmitadCatalog !== false;
+  if (fonte === "shopee") return settings.enableShopeeApi !== false;
+  if (fonte === "aliexpress") return settings.enableAliExpressApi !== false;
+  if (fonte === "banggood") return settings.enableBanggoodApi !== false;
+  if (fonte === "1688") return settings.enable1688Api !== false;
+  return true;
+}
+
 /**
- * Converte produtos cadastrados de Banggood / 1688.com (em USD ou CNY Yuan)
+ * Converte produtos cadastrados (Shopee / AliExpress / DHgate / Admitad / Banggood / 1688)
  * em produtos completos com precificação automática Brasil e filtro anti-adulto.
  */
-export function buildCustomSupplierProducts(runtime: EffectiveStoreRuntime): Product[] {
+export function buildCustomSupplierProducts(
+  runtime: EffectiveStoreRuntime,
+  options?: { ignoreSourceToggle?: boolean }
+): Product[] {
   const { settings, exchangeRate } = runtime;
   const usdToBrl = exchangeRate.cotacaoEfetiva;
   const cnyToBrl = exchangeRate.cotacaoCnyEfetiva;
 
   return settings.customSupplierProducts
     .filter((item) => item.ativo)
+    .filter((item) =>
+      options?.ignoreSourceToggle ? true : isCustomSourceEnabled(item.fonte, settings)
+    )
     .filter(
       (item) =>
         !isBlockedProductContent(
@@ -706,9 +763,15 @@ export function buildCustomSupplierProducts(runtime: EffectiveStoreRuntime): Pro
             ? "AliExpress"
             : item.fonte === "admitad"
               ? "Admitad"
-              : item.fonte === "1688"
-                ? "1688.com"
-                : "Banggood");
+              : item.fonte === "dhgate"
+                ? "DHgate"
+                : item.fonte === "1688"
+                  ? "1688.com"
+                  : "Banggood");
+      const resolvedUrl =
+        item.fonte === "dhgate" && item.fornecedorUrl
+          ? buildDhgateAffiliateUrl(item.fornecedorUrl)
+          : item.fornecedorUrl;
 
       let pricing: PricingBreakdown;
       let custoEmUsd: number;
@@ -795,9 +858,9 @@ export function buildCustomSupplierProducts(runtime: EffectiveStoreRuntime): Pro
         destaque: true,
         fonte: item.fonte,
         fornecedorNome,
-        fornecedorUrl: item.fornecedorUrl || undefined,
-        linkAfiliado: item.modoAfiliado ? item.fornecedorUrl || undefined : undefined,
-        modoAfiliado: Boolean(item.modoAfiliado && item.fornecedorUrl),
+        fornecedorUrl: resolvedUrl || undefined,
+        linkAfiliado: item.modoAfiliado ? resolvedUrl || undefined : undefined,
+        modoAfiliado: Boolean(item.modoAfiliado && resolvedUrl),
         custoMoeda: item.custoMoeda,
         custoOriginal: item.custoOriginal,
         pricing,
