@@ -14,7 +14,7 @@ export function buildLNStoreBookmarklet(origin: string): string {
   const script = `(function(){try{
 var q=function(s){return document.querySelector(s)};
 var gm=function(a,v){var e=q('meta['+a+'="'+v+'"]');return e&&e.content?e.content.trim():''};
-var clean=function(s){return String(s||'').replace(/\\s+/g,' ').replace(/\\s*[|\\-]\\s*(Shopee Brasil|AliExpress|Alibaba\\.com|Banggood|DHgate\\.com|DHgate).*$/i,'').replace(/^Compre\\s+/i,'').trim()};
+var clean=function(s){return String(s||'').replace(/\\s+/g,' ').replace(/\\s*[|\\-]\\s*(Shopee Brasil|AliExpress|Alibaba\\.com|Banggood|DHgate\\.com|DHgate|Geekbuying\\.com|Geekbuying).*$/i,'').replace(/^Compre\\s+/i,'').trim()};
 var ld={};
 try{document.querySelectorAll('script[type="application/ld+json"]').forEach(function(sc){try{var j=JSON.parse(sc.textContent||'');var arr=Array.isArray(j)?j:[j];arr.forEach(function(o){if(o&&String(o['@type']||'').toLowerCase().indexOf('product')>-1){var of=Array.isArray(o.offers)?o.offers[0]:o.offers;var im=Array.isArray(o.image)?o.image[0]:o.image;if(im&&typeof im==='object')im=im.url||'';var pr=of&&(of.price||of.lowPrice||of.highPrice)||o.price;ld={t:o.name,d:o.description,i:typeof im==='string'?im:'',p:pr};}})}catch(e){}})}catch(e){}
 var h1=q('h1')?q('h1').innerText:'';
@@ -52,7 +52,7 @@ if(!src||src.indexOf('http')!==0||/sprite|icon|logo|avatar|badge|flag|rating|sta
 var r=im.getBoundingClientRect();
 var w=Math.max(r.width,im.naturalWidth||0),h=Math.max(r.height,im.naturalHeight||0);
 if(w<180||h<180||r.top>1100)return;
-var bonus=/susercontent\\.com\\/file\\/|alicdn\\.com\\/kf\\/|dhresource\\.com|staticbg\\.com|shopee\\.com\\.br\\/file\\//i.test(src)?500000:0;
+var bonus=/susercontent\\.com\\/file\\/|alicdn\\.com\\/kf\\/|dhresource\\.com|gkbcdn\\.com|staticbg\\.com|shopee\\.com\\.br\\/file\\//i.test(src)?500000:0;
 imgs.push({s:src.replace(/@resize_[^/?#]+/i,'').replace(/_tn(?=(\\.[a-z]+)?$)/i,''),a:w*h+bonus-(Math.max(0,r.top)*80)});
 });
 imgs.sort(function(a,b){return b.a-a.a});

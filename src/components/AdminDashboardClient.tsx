@@ -198,7 +198,7 @@ export function AdminDashboardClient({
   const [dhgateImportErr, setDhgateImportErr] = useState("");
 
   const [newSupplierSource, setNewSupplierSource] = useState<
-    "shopee" | "aliexpress" | "dhgate" | "banggood" | "1688"
+    "shopee" | "aliexpress" | "admitad" | "dhgate" | "banggood" | "1688"
   >("shopee");
   const [newSupplierTitle, setNewSupplierTitle] = useState("");
   const [newSupplierCategory, setNewSupplierCategory] = useState("Beleza & Skincare");
@@ -374,19 +374,23 @@ export function AdminDashboardClient({
       const parsed = JSON.parse(decodeURIComponent(raw)) as CapturedProductPayload;
       const capturedUrl = String(parsed.u || "").trim();
       const lowerUrl = capturedUrl.toLowerCase();
-      const src: "shopee" | "aliexpress" | "dhgate" | "banggood" | "1688" =
+      const src: "shopee" | "aliexpress" | "admitad" | "dhgate" | "banggood" | "1688" =
         lowerUrl.includes("shopee.") || lowerUrl.includes("shope.ee")
           ? "shopee"
           : lowerUrl.includes("aliexpress.")
             ? "aliexpress"
-            : lowerUrl.includes("dhgate.")
-              ? "dhgate"
-              : lowerUrl.includes("banggood.")
-                ? "banggood"
-                : "1688";
+            : lowerUrl.includes("geekbuying.")
+              ? "admitad"
+              : lowerUrl.includes("dhgate.")
+                ? "dhgate"
+                : lowerUrl.includes("banggood.")
+                  ? "banggood"
+                  : "1688";
 
       setNewSupplierSource(src);
-      setNewSupplierCurrency(src === "banggood" || src === "dhgate" ? "USD" : "BRL");
+      setNewSupplierCurrency(
+        src === "banggood" || src === "dhgate" || src === "admitad" ? "USD" : "BRL"
+      );
       if (parsed.t) {
         setNewSupplierTitle(parsed.t);
         setNewSupplierCategory(guessBeautyOrStoreCategory(parsed.t));
@@ -398,6 +402,7 @@ export function AdminDashboardClient({
       setNewSupplierAffiliate(
         src === "shopee" ||
           src === "aliexpress" ||
+          src === "admitad" ||
           src === "dhgate" ||
           lowerUrl.includes("alibaba.com")
       );
@@ -662,11 +667,13 @@ export function AdminDashboardClient({
         ? "SHP"
         : newSupplierSource === "aliexpress"
           ? "ALI"
-          : newSupplierSource === "dhgate"
-            ? "DHG"
-            : newSupplierSource === "1688"
-              ? "1688"
-              : "BG";
+          : newSupplierSource === "admitad"
+            ? "ADM"
+            : newSupplierSource === "dhgate"
+              ? "DHG"
+              : newSupplierSource === "1688"
+                ? "1688"
+                : "BG";
     const id = `${prefix.toLowerCase()}-${Date.now().toString(36)}`;
     const novo: CustomSupplierProduct = {
       id,
@@ -3153,30 +3160,55 @@ export function AdminDashboardClient({
               link de comissão da Admitad!
             </p>
 
-            {/* Link Base Deeplink Automático Alibaba.com (Admitad) */}
-            <div className="mt-3 rounded-xl border border-indigo-200 bg-white p-3.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-bold text-slate-900">
-                  Link Base de Afiliado Alibaba.com (Admitad CPA) — Deeplink Automático
-                </label>
-                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
-                  Ativo • Converte qualquer link alibaba.com automaticamente
-                </span>
+            {/* Links Base Deeplink Automático Admitad (Alibaba.com & Geekbuying) */}
+            <div className="mt-3 grid gap-3 md:grid-cols-2">
+              <div className="rounded-xl border border-indigo-200 bg-white p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-900">
+                    Link Base Alibaba.com (Admitad CPA)
+                  </label>
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                    Deeplink Automático
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Converte qualquer link <strong>alibaba.com</strong> para{" "}
+                  <code className="font-mono">?ulp=...</code> com sua comissão.
+                </p>
+                <input
+                  type="url"
+                  value={form.admitadAlibabaBaseUrl || ""}
+                  onChange={(e) =>
+                    setForm({ ...form, admitadAlibabaBaseUrl: e.target.value })
+                  }
+                  placeholder="https://rzekl.com/g/pm1aev55cl8e60b41f28219aa26f6f/"
+                  className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                />
               </div>
-              <p className="mt-0.5 text-[11px] text-slate-500">
-                Qualquer produto do <strong>alibaba.com</strong> adicionado pelo botão{" "}
-                <em>Enviar p/ LNStore</em> ou colado no cadastro é convertido automaticamente para{" "}
-                <code className="font-mono">?ulp=...</code> com sua comissão Admitad.
-              </p>
-              <input
-                type="url"
-                value={form.admitadAlibabaBaseUrl || ""}
-                onChange={(e) =>
-                  setForm({ ...form, admitadAlibabaBaseUrl: e.target.value })
-                }
-                placeholder="https://rzekl.com/g/pm1aev55cl8e60b41f28219aa26f6f/"
-                className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
-              />
+
+              <div className="rounded-xl border border-indigo-200 bg-white p-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="text-xs font-bold text-slate-900">
+                    Link Base Geekbuying (Admitad CPA)
+                  </label>
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+                    Deeplink Automático
+                  </span>
+                </div>
+                <p className="mt-0.5 text-[11px] text-slate-500">
+                  Converte qualquer link <strong>geekbuying.com</strong> para{" "}
+                  <code className="font-mono">?ulp=...</code> com sua comissão.
+                </p>
+                <input
+                  type="url"
+                  value={form.admitadGeekbuyingBaseUrl || ""}
+                  onChange={(e) =>
+                    setForm({ ...form, admitadGeekbuyingBaseUrl: e.target.value })
+                  }
+                  placeholder="https://bywiola.com/g/78tuvzaw8k8e60b41f280267b86f6e/"
+                  className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
+                />
+              </div>
             </div>
 
             <div className="mt-3 grid gap-2.5 md:grid-cols-12">
@@ -3886,11 +3918,13 @@ export function AdminDashboardClient({
                         ? "shopee"
                         : v === "aliexpress"
                           ? "aliexpress"
-                          : v === "dhgate"
-                            ? "dhgate"
-                            : v === "1688"
-                              ? "1688"
-                              : "banggood";
+                          : v === "admitad"
+                            ? "admitad"
+                            : v === "dhgate"
+                              ? "dhgate"
+                              : v === "1688"
+                                ? "1688"
+                                : "banggood";
                     setNewSupplierSource(src);
                     setNewSupplierCurrency(
                       src === "shopee" || src === "aliexpress" || src === "1688"
@@ -3898,7 +3932,10 @@ export function AdminDashboardClient({
                         : "USD"
                     );
                     setNewSupplierAffiliate(
-                      src === "shopee" || src === "aliexpress" || src === "dhgate"
+                      src === "shopee" ||
+                        src === "aliexpress" ||
+                        src === "admitad" ||
+                        src === "dhgate"
                     );
                   }}
                   className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold"
@@ -3906,6 +3943,7 @@ export function AdminDashboardClient({
                   <option value="shopee">Shopee Brasil</option>
                   <option value="dhgate">DHgate</option>
                   <option value="aliexpress">AliExpress</option>
+                  <option value="admitad">Admitad (Geekbuying / Parceiros)</option>
                   <option value="1688">1688.com / Alibaba</option>
                   <option value="banggood">Banggood</option>
                 </select>

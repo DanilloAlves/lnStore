@@ -5,6 +5,9 @@ import type { CustomSupplierProduct, EffectiveStoreRuntime } from "./store-setti
 export const DEFAULT_ADMITAD_ALIBABA_BASE_URL =
   "https://rzekl.com/g/pm1aev55cl8e60b41f28219aa26f6f/";
 
+export const DEFAULT_ADMITAD_GEEKBUYING_BASE_URL =
+  "https://bywiola.com/g/78tuvzaw8k8e60b41f280267b86f6e/";
+
 export function getAdmitadAlibabaBaseUrl(settingsOverride?: string): string {
   const raw =
     settingsOverride?.trim() ||
@@ -12,6 +15,31 @@ export function getAdmitadAlibabaBaseUrl(settingsOverride?: string): string {
     DEFAULT_ADMITAD_ALIBABA_BASE_URL;
   if (!raw.startsWith("http")) return DEFAULT_ADMITAD_ALIBABA_BASE_URL;
   return raw;
+}
+
+export function getAdmitadGeekbuyingBaseUrl(settingsOverride?: string): string {
+  const raw =
+    settingsOverride?.trim() ||
+    process.env.ADMITAD_GEEKBUYING_BASE_URL?.trim() ||
+    DEFAULT_ADMITAD_GEEKBUYING_BASE_URL;
+  if (!raw.startsWith("http")) return DEFAULT_ADMITAD_GEEKBUYING_BASE_URL;
+  return raw;
+}
+
+function wrapAdmitadDeeplink(rawUrl: string, baseLink: string): string {
+  const base = baseLink.replace(/\?.*$/, "");
+  const cleanBase = base.endsWith("/") ? base : `${base}/`;
+  return `${cleanBase}?ulp=${encodeURIComponent(rawUrl)}`;
+}
+
+function isAlreadyAdmitadAffiliateLink(lower: string): boolean {
+  return (
+    lower.includes("rzekl.com/g/") ||
+    lower.includes("bywiola.com/g/") ||
+    lower.includes("ad.admitad.com/") ||
+    lower.includes("admitad_uid=") ||
+    lower.includes("offer.alibaba.com/cps/")
+  );
 }
 
 /**
@@ -26,20 +54,42 @@ export function buildAlibabaAdmitadDeeplink(
   if (!trimmed || !trimmed.startsWith("http")) return trimmed;
 
   const lower = trimmed.toLowerCase();
-  // Se já for um link de afiliado Admitad ou CPS Alibaba, mantém como está
-  if (
-    lower.includes("rzekl.com/g/") ||
-    lower.includes("ad.admitad.com/") ||
-    lower.includes("offer.alibaba.com/cps/")
-  ) {
-    return trimmed;
-  }
-
+  if (isAlreadyAdmitadAffiliateLink(lower)) return trimmed;
   if (!lower.includes("alibaba.com")) return trimmed;
 
-  const base = getAdmitadAlibabaBaseUrl(baseLinkOverride).replace(/\?.*$/, "");
-  const cleanBase = base.endsWith("/") ? base : `${base}/`;
-  return `${cleanBase}?ulp=${encodeURIComponent(trimmed)}`;
+  return wrapAdmitadDeeplink(trimmed, getAdmitadAlibabaBaseUrl(baseLinkOverride));
+}
+
+/**
+ * Converte automaticamente qualquer link de produto da geekbuying.com em um
+ * Deeplink oficial da Admitad (?ulp=...) com comissão CPA.
+ */
+export function buildGeekbuyingAdmitadDeeplink(
+  rawUrl: string,
+  baseLinkOverride?: string
+): string {
+  const trimmed = (rawUrl || "").trim();
+  if (!trimmed || !trimmed.startsWith("http")) return trimmed;
+
+  const lower = trimmed.toLowerCase();
+  if (isAlreadyAdmitadAffiliateLink(lower)) return trimmed;
+  if (!lower.includes("geekbuying.com")) return trimmed;
+
+  return wrapAdmitadDeeplink(trimmed, getAdmitadGeekbuyingBaseUrl(baseLinkOverride));
+}
+
+export function buildAdmitadPartnerDeeplink(
+  rawUrl: string,
+  bases?: { alibabaBase?: string; geekbuyingBase?: string }
+): string {
+  const lower = (rawUrl || "").toLowerCase();
+  if (lower.includes("alibaba.com")) {
+    return buildAlibabaAdmitadDeeplink(rawUrl, bases?.alibabaBase);
+  }
+  if (lower.includes("geekbuying.com")) {
+    return buildGeekbuyingAdmitadDeeplink(rawUrl, bases?.geekbuyingBase);
+  }
+  return rawUrl;
 }
 
 export interface AdmitadFeedImportOptions {
