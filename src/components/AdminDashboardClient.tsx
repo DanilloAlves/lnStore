@@ -395,7 +395,12 @@ export function AdminDashboardClient({
       if (parsed.i) setNewSupplierImage(parsed.i);
       if (parsed.d) setNewSupplierDesc(parsed.d);
       if (capturedUrl) setNewSupplierUrl(capturedUrl);
-      setNewSupplierAffiliate(src === "shopee" || src === "aliexpress" || src === "dhgate");
+      setNewSupplierAffiliate(
+        src === "shopee" ||
+          src === "aliexpress" ||
+          src === "dhgate" ||
+          lowerUrl.includes("alibaba.com")
+      );
 
       const isRawShopeeLink =
         src === "shopee" &&
@@ -3147,6 +3152,32 @@ export function AdminDashboardClient({
               importa dezenas de produtos de uma vez já com foto, preço, filtro anti-sexshop e seu
               link de comissão da Admitad!
             </p>
+
+            {/* Link Base Deeplink Automático Alibaba.com (Admitad) */}
+            <div className="mt-3 rounded-xl border border-indigo-200 bg-white p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-bold text-slate-900">
+                  Link Base de Afiliado Alibaba.com (Admitad CPA) — Deeplink Automático
+                </label>
+                <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                  Ativo • Converte qualquer link alibaba.com automaticamente
+                </span>
+              </div>
+              <p className="mt-0.5 text-[11px] text-slate-500">
+                Qualquer produto do <strong>alibaba.com</strong> adicionado pelo botão{" "}
+                <em>Enviar p/ LNStore</em> ou colado no cadastro é convertido automaticamente para{" "}
+                <code className="font-mono">?ulp=...</code> com sua comissão Admitad.
+              </p>
+              <input
+                type="url"
+                value={form.admitadAlibabaBaseUrl || ""}
+                onChange={(e) =>
+                  setForm({ ...form, admitadAlibabaBaseUrl: e.target.value })
+                }
+                placeholder="https://rzekl.com/g/pm1aev55cl8e60b41f28219aa26f6f/"
+                className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-xs text-slate-800 focus:border-indigo-500 focus:bg-white focus:outline-none"
+              />
+            </div>
 
             <div className="mt-3 grid gap-2.5 md:grid-cols-12">
               <input

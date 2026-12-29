@@ -1,6 +1,10 @@
 import { promises as fs } from "fs";
 import path from "path";
 import Redis from "ioredis";
+import {
+  buildAlibabaAdmitadDeeplink,
+  DEFAULT_ADMITAD_ALIBABA_BASE_URL,
+} from "./admitad-feed";
 import { getServerConfig, PUBLIC_CONFIG } from "./config";
 import {
   DEFAULT_PRIORITY_CATEGORY_IDS,
@@ -61,6 +65,7 @@ export interface ManagerSettings {
   enableAdmitadCatalog: boolean;
   enableBanggoodApi: boolean;
   enable1688Api: boolean;
+  admitadAlibabaBaseUrl?: string;
   dhgateAuth?: DhgateOAuthTokens | null;
   shopeeSalesMode: "affiliate" | "resale";
   aliexpressSalesMode: "affiliate" | "resale";
@@ -211,6 +216,8 @@ export function getDefaultSettings(): ManagerSettings {
     enableAdmitadCatalog: true,
     enableBanggoodApi: true,
     enable1688Api: true,
+    admitadAlibabaBaseUrl:
+      process.env.ADMITAD_ALIBABA_BASE_URL?.trim() || DEFAULT_ADMITAD_ALIBABA_BASE_URL,
     dhgateAuth: undefined,
     shopeeSalesMode: "affiliate",
     aliexpressSalesMode: "affiliate",
@@ -436,6 +443,11 @@ function sanitizeSettings(
       input.enable1688Api !== undefined
         ? Boolean(input.enable1688Api)
         : base.enable1688Api,
+    admitadAlibabaBaseUrl:
+      input.admitadAlibabaBaseUrl !== undefined
+        ? String(input.admitadAlibabaBaseUrl || "").trim().slice(0, 300) ||
+          DEFAULT_ADMITAD_ALIBABA_BASE_URL
+        : base.admitadAlibabaBaseUrl || DEFAULT_ADMITAD_ALIBABA_BASE_URL,
     dhgateAuth:
       input.dhgateAuth === null
         ? undefined
@@ -771,7 +783,9 @@ export function buildCustomSupplierProducts(
       const resolvedUrl =
         item.fonte === "dhgate" && item.fornecedorUrl
           ? buildDhgateAffiliateUrl(item.fornecedorUrl)
-          : item.fornecedorUrl;
+          : item.fornecedorUrl && item.fornecedorUrl.toLowerCase().includes("alibaba.com")
+            ? buildAlibabaAdmitadDeeplink(item.fornecedorUrl, settings.admitadAlibabaBaseUrl)
+            : item.fornecedorUrl;
 
       let pricing: PricingBreakdown;
       let custoEmUsd: number;

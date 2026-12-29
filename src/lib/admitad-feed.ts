@@ -2,6 +2,46 @@ import { normalizeToStoreCategory } from "./categories";
 import { isBlockedProductContent } from "./content-filter";
 import type { CustomSupplierProduct, EffectiveStoreRuntime } from "./store-settings";
 
+export const DEFAULT_ADMITAD_ALIBABA_BASE_URL =
+  "https://rzekl.com/g/pm1aev55cl8e60b41f28219aa26f6f/";
+
+export function getAdmitadAlibabaBaseUrl(settingsOverride?: string): string {
+  const raw =
+    settingsOverride?.trim() ||
+    process.env.ADMITAD_ALIBABA_BASE_URL?.trim() ||
+    DEFAULT_ADMITAD_ALIBABA_BASE_URL;
+  if (!raw.startsWith("http")) return DEFAULT_ADMITAD_ALIBABA_BASE_URL;
+  return raw;
+}
+
+/**
+ * Converte automaticamente qualquer link de produto do alibaba.com em um
+ * Deeplink oficial da Admitad (?ulp=...) com comissão CPA.
+ */
+export function buildAlibabaAdmitadDeeplink(
+  rawUrl: string,
+  baseLinkOverride?: string
+): string {
+  const trimmed = (rawUrl || "").trim();
+  if (!trimmed || !trimmed.startsWith("http")) return trimmed;
+
+  const lower = trimmed.toLowerCase();
+  // Se já for um link de afiliado Admitad ou CPS Alibaba, mantém como está
+  if (
+    lower.includes("rzekl.com/g/") ||
+    lower.includes("ad.admitad.com/") ||
+    lower.includes("offer.alibaba.com/cps/")
+  ) {
+    return trimmed;
+  }
+
+  if (!lower.includes("alibaba.com")) return trimmed;
+
+  const base = getAdmitadAlibabaBaseUrl(baseLinkOverride).replace(/\?.*$/, "");
+  const cleanBase = base.endsWith("/") ? base : `${base}/`;
+  return `${cleanBase}?ulp=${encodeURIComponent(trimmed)}`;
+}
+
 export interface AdmitadFeedImportOptions {
   feedUrl?: string;
   rawContent?: string;

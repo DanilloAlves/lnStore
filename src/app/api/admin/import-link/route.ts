@@ -4,6 +4,7 @@ import {
   getAliExpressProductById,
   isAliExpressConfigured,
 } from "@/lib/aliexpress-client";
+import { buildAlibabaAdmitadDeeplink } from "@/lib/admitad-feed";
 import { classifyProductCategory } from "@/lib/categories";
 import { isBlockedProductContent } from "@/lib/content-filter";
 import { buildDhgateAffiliateUrl } from "@/lib/dhgate-client";
@@ -475,8 +476,22 @@ export async function POST(req: NextRequest) {
         ? `A Shopee/loja limitou a leitura direta pelo servidor (faltou: ${faltantes.join(", ")}). Dica: use o botão "Enviar p/ LNStore" na barra de favoritos do seu navegador para puxar 100% automático em 1 clique!`
         : "Dados preenchidos automaticamente! Confira os campos e clique em + Adicionar.";
 
+    const runtimeForDeeplink =
+      inputUrl.toLowerCase().includes("alibaba.com")
+        ? await getEffectiveStoreRuntime()
+        : null;
+    const isAlibabaUrl =
+      inputUrl.toLowerCase().includes("alibaba.com") ||
+      finalUrl.toLowerCase().includes("alibaba.com");
     const resolvedInputLink =
-      fornecedor === "dhgate" ? buildDhgateAffiliateUrl(inputUrl) : inputUrl;
+      fornecedor === "dhgate"
+        ? buildDhgateAffiliateUrl(inputUrl)
+        : isAlibabaUrl
+          ? buildAlibabaAdmitadDeeplink(
+              inputUrl,
+              runtimeForDeeplink?.settings.admitadAlibabaBaseUrl
+            )
+          : inputUrl;
 
     return NextResponse.json({
       ok: true,
@@ -491,7 +506,10 @@ export async function POST(req: NextRequest) {
         linkOriginal: resolvedInputLink,
         linkResolvido: finalUrl,
         modoAfiliadoSugerido:
-          fornecedor === "shopee" || fornecedor === "aliexpress" || fornecedor === "dhgate",
+          fornecedor === "shopee" ||
+          fornecedor === "aliexpress" ||
+          fornecedor === "dhgate" ||
+          isAlibabaUrl,
       },
       aviso,
     });
