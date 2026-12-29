@@ -1,5 +1,6 @@
 import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
+import { syncSavedAdmitadFeeds } from "@/lib/admitad-sync";
 import { refreshDhgateAccessToken } from "@/lib/dhgate-client";
 import { syncCustomProductsPrices } from "@/lib/price-sync";
 import { getManagerSettings, saveManagerSettings } from "@/lib/store-settings";
@@ -48,6 +49,10 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  // 1. Re-sincroniza os Product Feeds XML/CSV salvos da Admitad (Geekbuying / Alibaba / etc.)
+  const admitadSummary = await syncSavedAdmitadFeeds();
+
+  // 2. Sincroniza preços dos demais produtos (Shopee Open API, links diretos, etc.)
   const summary = await syncCustomProductsPrices({ onlyActive: true });
 
   revalidatePath("/");
@@ -57,6 +62,13 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     ok: true,
     dhgateTokenRefreshed,
+    admitadFeeds: {
+      feedsVerificados: admitadSummary.feedsVerificados,
+      precosAtualizados: admitadSummary.precosAtualizados,
+      novosProdutos: admitadSummary.novosProdutos,
+      pausadosSemEstoque: admitadSummary.pausadosSemEstoque,
+      erros: admitadSummary.erros,
+    },
     totalVerificados: summary.totalVerificados,
     atualizados: summary.atualizados,
     semAlteracao: summary.semAlteracao,

@@ -50,6 +50,20 @@ export interface CustomSupplierProduct {
   ultimoErroPreco?: string;
 }
 
+export interface SavedAdmitadFeed {
+  id: string;
+  lojaNome: string;
+  feedUrl: string;
+  keyword?: string;
+  maxPriceBrl?: number;
+  limit: number;
+  ativo: boolean;
+  lastSyncAt?: string;
+  lastSyncCount?: number;
+  lastSyncUpdated?: number;
+  lastSyncError?: string;
+}
+
 export interface ManagerSettings {
   cjCuratedPids: string[];
   cjCuratedOverrides: Record<string, CuratedProductOverride>;
@@ -68,6 +82,7 @@ export interface ManagerSettings {
   enable1688Api: boolean;
   admitadAlibabaBaseUrl?: string;
   admitadGeekbuyingBaseUrl?: string;
+  admitadFeeds: SavedAdmitadFeed[];
   dhgateAuth?: DhgateOAuthTokens | null;
   shopeeSalesMode: "affiliate" | "resale";
   aliexpressSalesMode: "affiliate" | "resale";
@@ -223,6 +238,7 @@ export function getDefaultSettings(): ManagerSettings {
     admitadGeekbuyingBaseUrl:
       process.env.ADMITAD_GEEKBUYING_BASE_URL?.trim() ||
       DEFAULT_ADMITAD_GEEKBUYING_BASE_URL,
+    admitadFeeds: [],
     dhgateAuth: undefined,
     shopeeSalesMode: "affiliate",
     aliexpressSalesMode: "affiliate",
@@ -458,6 +474,38 @@ function sanitizeSettings(
         ? String(input.admitadGeekbuyingBaseUrl || "").trim().slice(0, 300) ||
           DEFAULT_ADMITAD_GEEKBUYING_BASE_URL
         : base.admitadGeekbuyingBaseUrl || DEFAULT_ADMITAD_GEEKBUYING_BASE_URL,
+    admitadFeeds: Array.isArray(input.admitadFeeds)
+      ? input.admitadFeeds
+          .filter(
+            (f): f is SavedAdmitadFeed =>
+              Boolean(f && typeof f === "object" && String(f.feedUrl || "").startsWith("http"))
+          )
+          .map((f, idx) => ({
+            id:
+              String(f.id || "").trim().slice(0, 50) ||
+              `feed-${Date.now().toString(36)}-${idx}`,
+            lojaNome: String(f.lojaNome || "Admitad").trim().slice(0, 50),
+            feedUrl: String(f.feedUrl).trim().slice(0, 900),
+            keyword: f.keyword ? String(f.keyword).trim().slice(0, 120) : undefined,
+            maxPriceBrl:
+              f.maxPriceBrl && Number(f.maxPriceBrl) > 0
+                ? clamp(f.maxPriceBrl, 0, 1, 50000)
+                : undefined,
+            limit: Math.round(clamp(f.limit, 24, 1, 80)),
+            ativo: f.ativo !== false,
+            lastSyncAt: f.lastSyncAt ? String(f.lastSyncAt).trim().slice(0, 40) : undefined,
+            lastSyncCount:
+              f.lastSyncCount !== undefined ? Math.max(0, Number(f.lastSyncCount) || 0) : undefined,
+            lastSyncUpdated:
+              f.lastSyncUpdated !== undefined
+                ? Math.max(0, Number(f.lastSyncUpdated) || 0)
+                : undefined,
+            lastSyncError: f.lastSyncError
+              ? String(f.lastSyncError).trim().slice(0, 200)
+              : undefined,
+          }))
+          .slice(0, 12)
+      : base.admitadFeeds || [],
     dhgateAuth:
       input.dhgateAuth === null
         ? undefined

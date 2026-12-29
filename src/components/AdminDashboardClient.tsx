@@ -154,6 +154,7 @@ export function AdminDashboardClient({
   const [admitadLimit, setAdmitadLimit] = useState("24");
   const [admitadMaxPrice, setAdmitadMaxPrice] = useState("250");
   const [admitadImporting, setAdmitadImporting] = useState(false);
+  const [admitadSyncing, setAdmitadSyncing] = useState(false);
   const [admitadMsg, setAdmitadMsg] = useState("");
   const [admitadErr, setAdmitadErr] = useState("");
 
@@ -1173,6 +1174,51 @@ export function AdminDashboardClient({
       setAdmitadErr("Erro de rede ao importar feed da Admitad.");
     } finally {
       setAdmitadImporting(false);
+    }
+  };
+
+  const handleSyncSavedAdmitadFeeds = async (feedId?: string) => {
+    setAdmitadMsg("");
+    setAdmitadErr("");
+    setAdmitadSyncing(true);
+    try {
+      const resp = await fetch("/api/admin/admitad-import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "sync_all", feedId }),
+      });
+      const json = await resp.json();
+      if (!resp.ok) {
+        setAdmitadErr(json.error || "Não foi possível sincronizar os feeds da Admitad.");
+        return;
+      }
+      if (json.settings) setForm(json.settings);
+      setAdmitadMsg(json.mensagem || "Feeds da Admitad sincronizados com sucesso!");
+    } catch {
+      setAdmitadErr("Erro de rede ao sincronizar feeds da Admitad.");
+    } finally {
+      setAdmitadSyncing(false);
+    }
+  };
+
+  const handleRemoveSavedAdmitadFeed = async (feedId: string) => {
+    setAdmitadMsg("");
+    setAdmitadErr("");
+    try {
+      const resp = await fetch("/api/admin/admitad-import", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "remove_feed", feedId }),
+      });
+      const json = await resp.json();
+      if (!resp.ok) {
+        setAdmitadErr(json.error || "Não foi possível remover o feed.");
+        return;
+      }
+      if (json.settings) setForm(json.settings);
+      setAdmitadMsg(json.mensagem || "Feed removido da atualização automática.");
+    } catch {
+      setAdmitadErr("Erro de rede ao remover feed da Admitad.");
     }
   };
 
@@ -3295,12 +3341,96 @@ export function AdminDashboardClient({
               </label>
             </div>
 
-            {admitadMsg && (
-              <p className="mt-2.5 text-xs font-bold text-emerald-800">{admitadMsg}</p>
-            )}
-            {admitadErr && (
-              <p className="mt-2.5 text-xs font-semibold text-rose-700">{admitadErr}</p>
-            )}
+              {admitadMsg && (
+                <p className="mt-2.5 text-xs font-bold text-emerald-800">{admitadMsg}</p>
+              )}
+              {admitadErr && (
+                <p className="mt-2.5 text-xs font-semibold text-rose-700">{admitadErr}</p>
+              )}
+
+              {/* Lista de Feeds Admitad com atualização automática diária (Cron 07h) */}
+              {Array.isArray(form.admitadFeeds) && form.admitadFeeds.length > 0 && (
+                <div className="mt-4 rounded-xl border border-indigo-200 bg-white p-4 space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <h4 className="text-xs font-extrabold text-slate-900">
+                        Feeds Admitad com Atualização Automática Diária (todo dia às 07h)
+                      </h4>
+                      <p className="text-[11px] text-slate-500">
+                        Preços alterados são atualizados sozinhos e itens fora de estoque são
+                        pausados automaticamente sem bloqueio anti-bot.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleSyncSavedAdmitadFeeds()}
+                      disabled={admitadSyncing}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white transition hover:bg-emerald-700 disabled:opacity-60 cursor-pointer"
+                    >
+                      {admitadSyncing ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3.5 w-3.5" />
+                      )}
+                      Sincronizar Feeds Agora
+                    </button>
+                  </div>
+
+                  <div className="divide-y divide-slate-100 rounded-xl border border-slate-200">
+                    {form.admitadFeeds.map((feed) => (
+                      <div
+                        key={feed.id}
+                        className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-xs"
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-full bg-indigo-100 px-2 py-0.5 text-[10px] font-bold text-indigo-900">
+                              {feed.lojaNome}
+                            </span>
+                            <span className="font-mono text-[11px] text-slate-600 truncate max-w-md">
+                              {feed.feedUrl}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-[11px] text-slate-500">
+                            {feed.lastSyncCount !== undefined
+                              ? `${feed.lastSyncCount} produto(s) no feed`
+                              : "Aguardando primeira sincronização"}
+                            {feed.lastSyncUpdated
+                              ? ` • ${feed.lastSyncUpdated} preço(s) alterado(s)`
+                              : ""}
+                            {feed.lastSyncAt
+                              ? ` • Última sync: ${new Date(feed.lastSyncAt).toLocaleString("pt-BR")}`
+                              : ""}
+                          </p>
+                          {feed.lastSyncError && (
+                            <p className="mt-0.5 text-[11px] font-semibold text-rose-700">
+                              Erro: {feed.lastSyncError}
+                            </p>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleSyncSavedAdmitadFeeds(feed.id)}
+                            disabled={admitadSyncing}
+                            className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                          >
+                            Atualizar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveSavedAdmitadFeed(feed.id)}
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 cursor-pointer"
+                            aria-label={`Remover feed ${feed.lojaNome}`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
           </div>
 
           {/* Sub-bloco A: Sourcing 1688 via CJ */}
