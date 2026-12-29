@@ -3,6 +3,10 @@ import { getUnifiedCatalog } from "@/lib/catalog";
 import { getServerConfig } from "@/lib/config";
 import { isBlockedProductContent } from "@/lib/content-filter";
 import {
+  matchesDeliveryFilter,
+  type DeliveryFilterKey,
+} from "@/lib/shipping-meta";
+import {
   getEffectiveStoreRuntime,
   getPublicPaymentOptions,
 } from "@/lib/store-settings";
@@ -34,6 +38,8 @@ function filterAndSortProducts(
   products: Product[],
   query: string,
   categoria: string,
+  origem: string,
+  prazo: DeliveryFilterKey,
   sort: string
 ): Product[] {
   let result = [...products];
@@ -41,6 +47,14 @@ function filterAndSortProducts(
   if (categoria && categoria !== "Todas") {
     const catLower = categoria.toLowerCase();
     result = result.filter((p) => p.categoria.toLowerCase() === catLower);
+  }
+
+  if (origem === "nacional" || origem === "internacional") {
+    result = result.filter((p) => p.origemEnvio === origem);
+  }
+
+  if (prazo && prazo !== "todos") {
+    result = result.filter((p) => matchesDeliveryFilter(p, prazo));
   }
 
   if (query) {
@@ -62,6 +76,14 @@ function filterAndSortProducts(
     case "avaliacao":
       result.sort((a, b) => b.avaliacao - a.avaliacao);
       break;
+    case "entrega-rapida":
+      result.sort(
+        (a, b) =>
+          (a.prazoMaxDias ?? 25) - (b.prazoMaxDias ?? 25) ||
+          (a.prazoMinDias ?? 12) - (b.prazoMinDias ?? 12) ||
+          a.precoBrl - b.precoBrl
+      );
+      break;
     default:
       break;
   }
@@ -73,6 +95,15 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const query = searchParams.get("q")?.trim() || "";
   const categoria = searchParams.get("categoria")?.trim() || "Todas";
+  const origem = searchParams.get("origem")?.trim().toLowerCase() || "todos";
+  const prazoRaw = searchParams.get("prazo")?.trim().toLowerCase() || "todos";
+  const prazo: DeliveryFilterKey =
+    prazoRaw === "ate-10" ||
+    prazoRaw === "ate-15" ||
+    prazoRaw === "ate-20" ||
+    prazoRaw === "acima-20"
+      ? prazoRaw
+      : "todos";
   const sort = searchParams.get("sort")?.trim() || "destaques";
   const page = Math.max(1, Number(searchParams.get("page") || 1));
   const size = Math.min(80, Math.max(1, Number(searchParams.get("size") || 48)));
@@ -112,7 +143,14 @@ export async function GET(req: NextRequest) {
   const categorias = Object.keys(categoriaContagens).sort((a, b) =>
     a.localeCompare(b, "pt-BR")
   );
-  const filtrados = filterAndSortProducts(catalog.produtos, query, categoria, sort);
+  const filtrados = filterAndSortProducts(
+    catalog.produtos,
+    query,
+    categoria,
+    origem,
+    prazo,
+    sort
+  );
 
   return NextResponse.json({
     fonte: catalog.fonte,

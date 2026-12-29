@@ -6,10 +6,13 @@ import {
   ArrowRight,
   CalendarHeart,
   CheckCircle2,
+  Clock,
   CreditCard,
   ExternalLink,
   Filter,
+  Globe,
   Instagram,
+  MapPin,
   MessageCircle,
   PackageCheck,
   QrCode,
@@ -25,6 +28,10 @@ import {
 } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { STORE_CATEGORIES } from "@/lib/categories";
+import {
+  matchesDeliveryFilter,
+  type DeliveryFilterKey,
+} from "@/lib/shipping-meta";
 import type { CatalogSource, Product, PublicPaymentOptions } from "@/lib/types";
 import { criarLinkWhatsAppStudio, formatarBRL } from "@/lib/validators";
 
@@ -73,6 +80,8 @@ export function StorefrontClient({
   );
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("Todas");
+  const [selectedOrigin, setSelectedOrigin] = useState<"todos" | "nacional" | "internacional">("todos");
+  const [selectedDelivery, setSelectedDelivery] = useState<DeliveryFilterKey>("todos");
   const [sortBy, setSortBy] = useState("destaques");
   const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
@@ -114,11 +123,30 @@ export function StorefrontClient({
     setSortBy(sort);
   };
 
+  const handleOriginChange = (origin: "todos" | "nacional" | "internacional") => {
+    hasInteractedRef.current = true;
+    setSelectedOrigin(origin);
+  };
+
+  const handleDeliveryChange = (delivery: DeliveryFilterKey) => {
+    hasInteractedRef.current = true;
+    setSelectedDelivery(delivery);
+  };
+
   const handleClearFilters = () => {
     hasInteractedRef.current = true;
     setSearchTerm("");
     setSelectedCategory("Todas");
+    setSelectedOrigin("todos");
+    setSelectedDelivery("todos");
+    setSortBy("destaques");
   };
+
+  const hasActiveFilters =
+    selectedCategory !== "Todas" ||
+    searchTerm.trim() !== "" ||
+    selectedOrigin !== "todos" ||
+    selectedDelivery !== "todos";
 
   // Se houver API real ativa, busca dinamicamente quando alterar busca/filtro/ordenação
   useEffect(() => {
@@ -131,6 +159,8 @@ export function StorefrontClient({
         const params = new URLSearchParams();
         if (searchTerm.trim()) params.set("q", searchTerm.trim());
         if (selectedCategory !== "Todas") params.set("categoria", selectedCategory);
+        if (selectedOrigin !== "todos") params.set("origem", selectedOrigin);
+        if (selectedDelivery !== "todos") params.set("prazo", selectedDelivery);
         params.set("sort", sortBy);
         params.set("page", "1");
         params.set("size", "48");
@@ -144,6 +174,8 @@ export function StorefrontClient({
           if (
             selectedCategory === "Todas" &&
             searchTerm.trim() === "" &&
+            selectedOrigin === "todos" &&
+            selectedDelivery === "todos" &&
             data.categoriaContagens &&
             typeof data.categoriaContagens === "object" &&
             Object.keys(data.categoriaContagens).length > 0
@@ -159,7 +191,7 @@ export function StorefrontClient({
       }
     }, 250);
     return () => clearTimeout(timer);
-  }, [searchTerm, selectedCategory, sortBy, hasLiveApi]);
+  }, [searchTerm, selectedCategory, selectedOrigin, selectedDelivery, sortBy, hasLiveApi]);
 
   const handleLoadMore = async () => {
     if (!hasLiveApi || loadingMore) return;
@@ -169,6 +201,8 @@ export function StorefrontClient({
       const params = new URLSearchParams();
       if (searchTerm.trim()) params.set("q", searchTerm.trim());
       if (selectedCategory !== "Todas") params.set("categoria", selectedCategory);
+      if (selectedOrigin !== "todos") params.set("origem", selectedOrigin);
+      if (selectedDelivery !== "todos") params.set("prazo", selectedDelivery);
       params.set("sort", sortBy);
       params.set("page", String(nextPage));
       params.set("size", "48");
@@ -201,6 +235,12 @@ export function StorefrontClient({
     if (selectedCategory !== "Todas") {
       list = list.filter((p) => p.categoria === selectedCategory);
     }
+    if (selectedOrigin !== "todos") {
+      list = list.filter((p) => p.origemEnvio === selectedOrigin);
+    }
+    if (selectedDelivery !== "todos") {
+      list = list.filter((p) => matchesDeliveryFilter(p, selectedDelivery));
+    }
     if (searchTerm.trim()) {
       const norm = (s: string) =>
         s
@@ -226,9 +266,20 @@ export function StorefrontClient({
       list.sort((a, b) => b.precoBrl - a.precoBrl);
     } else if (sortBy === "avaliacao") {
       list.sort((a, b) => b.avaliacao - a.avaliacao);
+    } else if (sortBy === "entrega-rapida") {
+      list.sort((a, b) => (a.prazoMaxDias ?? 25) - (b.prazoMaxDias ?? 25));
     }
     return list;
-  }, [initialProducts, products, selectedCategory, searchTerm, sortBy, hasLiveApi]);
+  }, [
+    initialProducts,
+    products,
+    selectedCategory,
+    selectedOrigin,
+    selectedDelivery,
+    searchTerm,
+    sortBy,
+    hasLiveApi,
+  ]);
 
   const handleQuickAdd = (product: Product) => {
     const defaultVar = product.variantes[0];
@@ -483,12 +534,65 @@ export function StorefrontClient({
                   aria-label="Ordenar produtos"
                   className="rounded-xl border border-[#ead6ca] bg-[#fdf8f5] px-3 py-2.5 text-sm font-medium text-[#3b2117] focus:border-[#b57e48] focus:bg-white focus:outline-none"
                 >
-                  <option value="destaques">Mais relevantes</option>
+                  <option value="destaques">Melhores ofertas</option>
                   <option value="menor-preco">Menor preço</option>
+                  <option value="entrega-rapida">Entrega mais rápida</option>
                   <option value="maior-preco">Maior preço</option>
                   <option value="avaliacao">Melhor avaliação</option>
                 </select>
               </div>
+            </div>
+          </div>
+
+          {/* Filtros de Origem (Nacional / Internacional) e Prazo de Entrega */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-[#f2e2d8] pt-3">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-[11px] font-bold uppercase tracking-wider text-[#8c634f]">
+                Origem:
+              </span>
+              {(
+                [
+                  { id: "todos" as const, label: "Todos", icon: null },
+                  { id: "nacional" as const, label: "Envio Nacional", icon: MapPin },
+                  { id: "internacional" as const, label: "Internacional", icon: Globe },
+                ]
+              ).map((opt) => {
+                const Icon = opt.icon;
+                const active = selectedOrigin === opt.id;
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => handleOriginChange(opt.id)}
+                    className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                      active
+                        ? "bg-[#3b2117] text-[#fdf8f5] shadow-2xs"
+                        : "border border-[#ead6ca] bg-[#fdf8f5] text-[#6e4b3c] hover:bg-[#faf0ea] hover:text-[#3b2117]"
+                    }`}
+                  >
+                    {Icon && (
+                      <Icon className={`h-3.5 w-3.5 ${active ? "text-[#e7be8a]" : "text-[#b57e48]"}`} />
+                    )}
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex items-center gap-2">
+              <Clock className="h-3.5 w-3.5 text-[#b57e48] shrink-0" />
+              <select
+                value={selectedDelivery}
+                onChange={(e) => handleDeliveryChange(e.target.value as DeliveryFilterKey)}
+                aria-label="Filtrar por prazo de entrega"
+                className="rounded-xl border border-[#ead6ca] bg-[#fdf8f5] px-3 py-1.5 text-xs font-semibold text-[#3b2117] focus:border-[#b57e48] focus:bg-white focus:outline-none"
+              >
+                <option value="todos">Qualquer prazo de entrega</option>
+                <option value="ate-10">Entrega rápida (até 10 dias)</option>
+                <option value="ate-15">Até 15 dias</option>
+                <option value="ate-20">Até 20 dias</option>
+                <option value="acima-20">Acima de 20 dias</option>
+              </select>
             </div>
           </div>
 
@@ -524,7 +628,7 @@ export function StorefrontClient({
               );
             })}
 
-            {(selectedCategory !== "Todas" || searchTerm.trim() !== "") && (
+            {hasActiveFilters && (
               <button
                 type="button"
                 onClick={handleClearFilters}
@@ -552,10 +656,10 @@ export function StorefrontClient({
               alt="Logo Studio Laura Nascimento"
               className="mx-auto mb-4 h-16 w-16 rounded-full border-2 border-[#d4a36e] object-cover shadow-xs"
             />
-            {searchTerm.trim() || selectedCategory !== "Todas" ? (
+            {hasActiveFilters ? (
               <>
                 <p className="font-serif-brand text-lg font-bold text-[#3b2117]">
-                  Nenhum produto encontrado para &ldquo;{searchTerm || selectedCategory}&rdquo;
+                  Nenhum produto encontrado com os filtros selecionados
                 </p>
                 <p className="mt-1 text-sm text-[#6e4b3c]">
                   Tente limpar os filtros ou buscar por outro termo.
@@ -632,6 +736,26 @@ export function StorefrontClient({
                     <p className="mt-2 line-clamp-2 flex-1 text-xs text-[#6e4b3c] leading-relaxed">
                       {product.descricaoCurta}
                     </p>
+
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-[11px] font-medium text-[#7d5847]">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-[#ead6ca] bg-[#fdf8f5] px-2.5 py-0.5 text-[#5c392a]">
+                        {product.origemEnvio === "nacional" ? (
+                          <>
+                            <MapPin className="h-3 w-3 text-[#b57e48]" />
+                            Envio Nacional
+                          </>
+                        ) : (
+                          <>
+                            <Globe className="h-3 w-3 text-[#b57e48]" />
+                            Envio Internacional
+                          </>
+                        )}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[#8c634f]">
+                        <Truck className="h-3 w-3 text-[#b57e48]" />
+                        {product.prazoEntrega}
+                      </span>
+                    </div>
 
                     <div className="mt-4 border-t border-[#f2e2d8] pt-3.5">
                       <div className="flex items-baseline gap-2">

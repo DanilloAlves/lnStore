@@ -8,6 +8,7 @@ export type CatalogSource =
   | "1688"
   | "demo";
 export type PaymentMethod = "pix" | "credit_card";
+export type ShippingOrigin = "nacional" | "internacional";
 
 export interface PricingBreakdown {
   custoProdutoUsd: number;
@@ -51,6 +52,9 @@ export interface Product {
   precoOriginalBrl: number;
   estoqueTotal: number;
   prazoEntrega: string;
+  origemEnvio?: ShippingOrigin;
+  prazoMinDias?: number;
+  prazoMaxDias?: number;
   avaliacao: number;
   totalAvaliacoes: number;
   vendas?: number;

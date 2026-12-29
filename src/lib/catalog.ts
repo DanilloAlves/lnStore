@@ -19,6 +19,7 @@ import {
 } from "./categories";
 import { getCJProductById, searchCJProducts } from "./cj-client";
 import { getServerConfig } from "./config";
+import { enrichProductShippingMetadata } from "./shipping-meta";
 import {
   getShopeeProductById,
   isShopeeConfigured,
@@ -66,7 +67,11 @@ export async function getUnifiedCatalog(params: {
         prod.descricaoCurta,
         prod.fornecedorNome
       );
-      combined.push(normCat === prod.categoria ? prod : { ...prod, categoria: normCat });
+      combined.push(
+        enrichProductShippingMetadata(
+          normCat === prod.categoria ? prod : { ...prod, categoria: normCat }
+        )
+      );
       fontesAtivas.add(prod.fonte);
     }
   }
@@ -209,7 +214,11 @@ export async function getUnifiedCatalog(params: {
           prod.descricaoCurta,
           prod.fornecedorNome
         );
-        combined.push(normCat === prod.categoria ? prod : { ...prod, categoria: normCat });
+        combined.push(
+          enrichProductShippingMetadata(
+            normCat === prod.categoria ? prod : { ...prod, categoria: normCat }
+          )
+        );
         fontesAtivas.add(res.source);
       }
     }
@@ -217,36 +226,104 @@ export async function getUnifiedCatalog(params: {
 
   // 3. Sem fallback demo: exibe apenas produtos reais cadastrados ou vindos das APIs ativas
 
-  // 4. Regra oficial de ordenação da vitrine (sem filtros e dentro de cada categoria):
-  //    1º Produtos cadastrados manualmente no /admin (mantendo a ordem do painel)
-  //    2º Produtos com maior % de comissão
-  //    3º Produtos mais vendidos
+  // 4. Regra oficial de ordenação da vitrine:
+  //    - Na vitrine padrão: 1º Manuais (na ordem do /admin), depois intercalação justa
+  //      entre todas as plataformas ativas (cada plataforma ordenada por comissão -> vendas)
+  //      para que o cliente veja variedade real de todas as lojas integradas.
+  //    - Na busca livre (isSearch): calcula score de "Melhor Oferta" (relevância no título +
+  //      desconto + menor preço relativo + avaliação/vendas) mantendo manuais compatíveis no topo.
+  let finalOrdered = combined;
   if (combined.length > 1) {
     const manualOrderMap = new Map<string, number>();
     customProducts.forEach((p, idx) => manualOrderMap.set(p.id, idx));
 
-    combined.sort((a, b) => {
-      const aManualIdx = manualOrderMap.get(a.id);
-      const bManualIdx = manualOrderMap.get(b.id);
-      const aIsManual = aManualIdx !== undefined || Boolean(a.manualCurated);
-      const bIsManual = bManualIdx !== undefined || Boolean(b.manualCurated);
-
-      if (aIsManual && bIsManual) {
-        return (aManualIdx ?? 9999) - (bManualIdx ?? 9999);
+    const manualItems: Product[] = [];
+    const apiItems: Product[] = [];
+    for (const p of combined) {
+      if (manualOrderMap.has(p.id) || p.manualCurated) {
+        manualItems.push(p);
+      } else {
+        apiItems.push(p);
       }
-      if (aIsManual) return -1;
-      if (bIsManual) return 1;
+    }
 
-      const aComm = a.comissaoEstimadaPercent ?? 0;
-      const bComm = b.comissaoEstimadaPercent ?? 0;
-      if (bComm !== aComm) return bComm - aComm;
+    manualItems.sort(
+      (a, b) => (manualOrderMap.get(a.id) ?? 9999) - (manualOrderMap.get(b.id) ?? 9999)
+    );
 
-      const aSales = a.vendas ?? a.totalAvaliacoes ?? 0;
-      const bSales = b.vendas ?? b.totalAvaliacoes ?? 0;
-      if (bSales !== aSales) return bSales - aSales;
+    if (isSearch) {
+      const searchTokens = cleanKeyword
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .split(/\s+/)
+        .filter((t) => t.length >= 2);
 
-      return b.avaliacao - a.avaliacao;
-    });
+      const prices = apiItems.map((p) => p.precoBrl).filter((v) => v > 0);
+      const minPrice = prices.length > 0 ? Math.min(...prices) : 1;
+      const maxPrice = prices.length > 0 ? Math.max(...prices) : minPrice + 1;
+      const priceSpan = Math.max(1, maxPrice - minPrice);
+
+      const scoreOffer = (p: Product): number => {
+        const titleNorm = p.titulo
+          .toLowerCase()
+          .normalize("NFD")
+          .replace(/[\u0300-\u036f]/g, "");
+        const matchedTokens = searchTokens.filter((t) => titleNorm.includes(t)).length;
+        const relevanceScore =
+          searchTokens.length > 0 ? (matchedTokens / searchTokens.length) * 45 : 20;
+        const priceScore = (1 - (p.precoBrl - minPrice) / priceSpan) * 28;
+        const discountPct =
+          p.precoOriginalBrl > p.precoBrl
+            ? ((p.precoOriginalBrl - p.precoBrl) / p.precoOriginalBrl) * 100
+            : 0;
+        const discountScore = Math.min(15, discountPct * 0.4);
+        const ratingScore = Math.min(10, (p.avaliacao || 4.5) * 2);
+        const salesScore = Math.min(12, Math.log10((p.vendas ?? p.totalAvaliacoes ?? 1) + 1) * 4);
+        const fastBonus = p.origemEnvio === "nacional" ? 3 : 0;
+        return relevanceScore + priceScore + discountScore + ratingScore + salesScore + fastBonus;
+      };
+
+      apiItems.sort((a, b) => scoreOffer(b) - scoreOffer(a));
+      finalOrdered = [...manualItems, ...apiItems];
+    } else {
+      // Agrupa por plataforma, ordena cada plataforma por maior comissão -> mais vendidos -> avaliação
+      // e intercala (round-robin) para dar visibilidade justa a todas as plataformas ativas.
+      const buckets = new Map<CatalogSource, Product[]>();
+      for (const item of apiItems) {
+        const list = buckets.get(item.fonte) || [];
+        list.push(item);
+        buckets.set(item.fonte, list);
+      }
+      for (const list of buckets.values()) {
+        list.sort((a, b) => {
+          const aComm = a.comissaoEstimadaPercent ?? 0;
+          const bComm = b.comissaoEstimadaPercent ?? 0;
+          if (bComm !== aComm) return bComm - aComm;
+          const aSales = a.vendas ?? a.totalAvaliacoes ?? 0;
+          const bSales = b.vendas ?? b.totalAvaliacoes ?? 0;
+          if (bSales !== aSales) return bSales - aSales;
+          return b.avaliacao - a.avaliacao;
+        });
+      }
+
+      const bucketArrays = Array.from(buckets.values());
+      const interleaved: Product[] = [];
+      let idx = 0;
+      let added = true;
+      while (added) {
+        added = false;
+        for (const list of bucketArrays) {
+          if (idx < list.length) {
+            interleaved.push(list[idx]);
+            added = true;
+          }
+        }
+        idx++;
+      }
+
+      finalOrdered = [...manualItems, ...interleaved];
+    }
   }
 
   const primarySource: CatalogSource = fontesAtivas.has("shopee")
@@ -266,7 +343,7 @@ export async function getUnifiedCatalog(params: {
                 : "demo";
 
   return {
-    produtos: combined,
+    produtos: finalOrdered,
     fonte: primarySource,
     fontesAtivas: Array.from(fontesAtivas),
     aviso: avisos.length > 0 ? avisos.join(" • ") : undefined,
@@ -285,7 +362,9 @@ export async function getUnifiedProductById(
       prod.descricaoCurta,
       prod.fornecedorNome
     );
-    return normCat === prod.categoria ? prod : { ...prod, categoria: normCat };
+    return enrichProductShippingMetadata(
+      normCat === prod.categoria ? prod : { ...prod, categoria: normCat }
+    );
   };
 
   // 1. Produtos customizados no /admin (permite abrir link direto de produto mesmo se fonte estiver pausada)
